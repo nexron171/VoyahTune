@@ -25,9 +25,7 @@ if (catalogUrl) {
 }
 if (option('--version')) throw Error('Installer version is defined in versions.json.');
 const payloadPath = option('--payload') ? resolve(option('--payload')) : undefined;
-const payloadManifest = payloadPath
-  ? JSON.parse(await readFile(join(payloadPath, 'manifest.json'), 'utf8'))
-  : undefined;
+let payloadManifest;
 const versionResult = spawnSync(
   process.platform === 'win32' ? 'python' : 'python3',
   [join(root, 'Installer/scripts/build_versions.py'), '--sync-installer'],
@@ -124,6 +122,7 @@ run('cargo', ['build', ...cargoArgs, '-p', 'installer-build']);
 if (payloadPath) {
   const verified = JSON.parse(run(hostExe, ['verify-payload', payloadPath], root, true));
   if (verified.valid !== true) throw Error('Payload verification failed');
+  payloadManifest = verified.manifest;
 }
 run('npm', ['ci', '--cache', join(root, 'Releases/cache/npm')], desktop);
 const require = createRequire(join(desktop, 'package.json'));
