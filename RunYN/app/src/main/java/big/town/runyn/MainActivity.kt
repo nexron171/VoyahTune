@@ -44,14 +44,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** `am force-stop <пакет выбранного приложения>` + выключение кластера. */
-fun stopCommand(packageName: String) =
-    "am force-stop  $packageName ; am broadcast -a ru.big.town.anative.CLUSTER_NAVI --ei enable 0"
-
-/** `am force-stop <пакет>` + запуск активити выбранного приложения на кластере. */
-fun startCommand(packageName: String, component: String) =
-    "am force-stop  $packageName ; am broadcast -a ru.big.town.anative.CLUSTER_NAVI --es component $component"
-
 // На тёмном фоне нужны более светлые оттенки, иначе рамка почти не видна
 private val BorderStopped = Color(0xFF66BB6A) // зелёная — навигатор не запущен
 private val BorderRunning = Color(0xFFEF5350) // красная — навигатор запущен
