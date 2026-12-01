@@ -8,6 +8,21 @@ import static org.junit.Assert.assertTrue;
 import org.junit.Test;
 
 public final class ColdWiperStateTest {
+
+    @Test
+    public void manualReleaseWaitsForAnotherDoorOpening() {
+        ColdWiperState state = new ColdWiperState(true, false);
+        state.setEnabled(true);
+        state.onDoor(1);
+
+        state.onManualSent(false);
+        state.reconcile(false, false);
+        assertNull(state.nextTarget());
+
+        state.onDoor(0);
+        state.onDoor(1);
+        assertEquals(Boolean.TRUE, state.nextTarget());
+    }
     private static final int PARK = 0;
     private static final int REVERSE = 1;
     private static final int NEUTRAL = 2;

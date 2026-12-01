@@ -726,6 +726,8 @@ public class SetModesReceiverDynamic extends BroadcastReceiver {
             cycleMode(ctx, action.substring("recycle:".length()), "recycle", completion);
         } else if ("toggle_suspension_maintenance".equals(action)) {
             toggleSetting(ctx, "suspensionMaintenance", completion);
+        } else if (ru.big.town.common.WiperMaintenanceProtocol.TOGGLE_ACTION.equals(action)) {
+            WiperColdService.toggleManually(ctx, completion);
         } else if ("toggle_forced_ev".equals(action)) {
             toggleSetting(ctx, "forcedEv", completion);
         } else if ("toggle_pedestrian_sound".equals(action)) {

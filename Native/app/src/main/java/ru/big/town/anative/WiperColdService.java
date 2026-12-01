@@ -15,6 +15,7 @@ import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.IBinder;
 import android.os.Looper;
+import android.os.ResultReceiver;
 import android.os.SystemClock;
 import android.util.Log;
 import android.view.KeyEvent;
@@ -23,9 +24,11 @@ import androidx.core.app.NotificationCompat;
 
 import ru.big.town.common.DoorMediaSettings;
 
+import java.util.Collections;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 
 /** Raises the wipers on door opening and releases them on a confirmed gear outside Park. */
 public class WiperColdService extends Service {
@@ -37,6 +40,10 @@ public class WiperColdService extends Service {
             "ru.big.town.anative.WIPER_COLD_POWER_ON_RECONCILE";
     public static final String ACTION_POWER_ON_RESET =
             "ru.big.town.anative.WIPER_COLD_POWER_ON_RESET";
+    private static final String ACTION_MANUAL_TOGGLE = "ru.big.town.anative.WIPER_MANUAL_TOGGLE";
+    private static final String EXTRA_REPLY = "reply";
+    private static final String EXTRA_RESULT = "result";
+    private static final int RESULT_OK = 1;
 
     private static final String PREFS_NAME = "NativePrefs";
     private static final String PREF_SERVICE_ACTIVE = "wiperServiceActive";
@@ -46,7 +53,12 @@ public class WiperColdService extends Service {
     private static final String PREF_MEDIA_PAUSE = "pauseMediaOnDoor";
     private static final int MAX_SAFE_RETRIES = 6;
     private static final long WIPER_RETRY_MILLIS = 1000;
+    private static final long MANUAL_FEEDBACK_MILLIS = 2500;
     private static final AtomicInteger PENDING_WIPER_TOGGLES = new AtomicInteger();
+
+    // Kept on the command queue across service recreation while OEM feedback catches up.
+    private static long feedbackUntil;
+    private static Boolean expectedPosition;
 
     // Пауза музыки при открытии двери водителя. Команду отправляем сразу, fade идёт параллельно, а
     // нулевую громкость держим дольше типичного 1–1.5-секундного буфера wireless
@@ -65,10 +77,6 @@ public class WiperColdService extends Service {
     private static final int MEDIA_PROXY_ACK = -1;
     private static final int MEDIA_PROXY_UNHANDLED = 0;
 
-    // H97C/X/Y use value 1 as a toggle for both service-position transitions.
-    private static final OemVehicleStateTransport.StateKey WIPER_MAINTENANCE_KEY =
-            new OemVehicleStateTransport.StateKey("WIPPER_MAINTAIN_SWITCH", 894);
-
     private static final int DOOR_OPEN = 1;
 
     private volatile Handler timerHandler;
@@ -83,6 +91,7 @@ public class WiperColdService extends Service {
     private AudioManager mediaFadeAudioManager = null;
     private volatile boolean destroyed = false;
     private boolean wiperTogglePending;
+    private ResultReceiver manualReply;
     private ColdWiperState wiperState;
     private SharedPreferences preferences;
     private SharedPreferences.OnSharedPreferenceChangeListener preferenceListener;
@@ -201,6 +210,103 @@ public class WiperColdService extends Service {
         return PENDING_WIPER_TOGGLES.get() != 0;
     }
 
+    static void toggleManually(Context context, Consumer<ActionResult> completion) {
+        ResultReceiver receiver =
+                new ResultReceiver(new Handler(Looper.getMainLooper())) {
+                    @Override
+                    protected void onReceiveResult(int resultCode, Bundle data) {
+                        String value = data.getString(EXTRA_RESULT);
+                        completion.accept(
+                                resultCode == RESULT_OK
+                                        ? ActionResult.sent(value)
+                                        : WiperMaintenanceCommand.failure(value));
+                    }
+                };
+        Intent intent = new Intent(context, WiperColdService.class);
+        intent.setAction(ACTION_MANUAL_TOGGLE).putExtra(EXTRA_REPLY, receiver);
+        try {
+            context.startForegroundService(intent);
+        } catch (RuntimeException error) {
+            Log.w(TAG, "Cannot start manual wiper service", error);
+            completion.accept(WiperMaintenanceCommand.failure(WiperMaintenanceCommand.SEND_FAILED));
+        }
+    }
+
+    private void beginManualToggle(ResultReceiver receiver) {
+        if (receiver == null) return;
+        if (wiperTogglePending || !PENDING_WIPER_TOGGLES.compareAndSet(0, 1)) {
+            sendManualReply(
+                    receiver, WiperMaintenanceCommand.failure("Дворники уже переключаются"));
+            return;
+        }
+
+        wiperTogglePending = true;
+        manualReply = receiver;
+        ActionResult[] result = {
+            WiperMaintenanceCommand.failure(WiperMaintenanceCommand.SEND_FAILED)
+        };
+        AtomicBoolean frameAttempted = new AtomicBoolean();
+        ApplyEngine.postIndependentUserCommand(
+                "manual wiper service",
+                () -> CanSender.runGuardedSend(
+                        () -> !destroyed,
+                        () -> {
+                            persistWiperAttemptReceipt();
+                            frameAttempted.set(true);
+                        },
+                        () -> {
+                            ActionResult sent =
+                                    OemVehicleStateTransport.withSession(
+                                            this,
+                                            Collections.singleton(WiperMaintenanceCommand.KEY),
+                                            session -> WiperMaintenanceCommand.toggle(
+                                                    session, WiperColdService::manualFeedbackReady));
+                            if (sent == null) return false;
+                            if (sent.accepted) {
+                                boolean target = sent.action.endsWith(":on");
+                                setServiceActive(target, !target);
+                            }
+                            result[0] = sent;
+                            return sent.accepted;
+                        }),
+                () -> {
+                    if (frameAttempted.get()) {
+                        expectPosition(result[0].accepted ? result[0].action.endsWith(":on") : null);
+                    }
+                    PENDING_WIPER_TOGGLES.decrementAndGet();
+                    timerHandler.post(() -> finishManualToggle(result[0]));
+                });
+    }
+
+    private static void expectPosition(Boolean position) {
+        expectedPosition = position;
+        feedbackUntil = SystemClock.elapsedRealtime() + MANUAL_FEEDBACK_MILLIS;
+    }
+
+    private static boolean manualFeedbackReady(boolean observed) {
+        return SystemClock.elapsedRealtime() >= feedbackUntil
+                || (expectedPosition != null && expectedPosition == observed);
+    }
+
+    private void finishManualToggle(ActionResult result) {
+        if (destroyed) return;
+        ResultReceiver receiver = manualReply;
+        manualReply = null;
+        wiperTogglePending = false;
+        if (result.accepted) {
+            wiperState.onManualSent(result.action.endsWith(":on"));
+            persistDoorCloseGuard();
+        }
+        sendManualReply(receiver, result);
+        evaluate("manual completion", false);
+    }
+
+    private static void sendManualReply(ResultReceiver receiver, ActionResult result) {
+        Bundle data = new Bundle();
+        data.putString(EXTRA_RESULT, result.accepted ? result.action : result.error);
+        receiver.send(result.accepted ? RESULT_OK : 0, data);
+    }
+
     private void requestServiceActive(boolean targetActive, String label) {
         wiperTogglePending = true;
         wiperState.onRequested(targetActive);
@@ -222,18 +328,21 @@ public class WiperColdService extends Service {
                                     // Binder TX58.
                                     return OemVehicleStateTransport.sendVehicleState(
                                                     getApplicationContext(),
-                                                    WIPER_MAINTENANCE_KEY,
-                                                    1,
+                                                    WiperMaintenanceCommand.KEY,
+                                                    WiperMaintenanceCommand.PULSE,
                                                     label)
                                             .accepted();
                                 }),
                 result -> {
                     boolean sent = result == ApplyEngine.WakeActionResult.SUCCESS;
                     try {
+                        if (frameAttempted.get()) {
+                            expectPosition(sent ? targetActive : null);
+                        }
                         // Persist accepted sends before the service callback; its host can die
                         // meanwhile.
                         if (sent) {
-                            setServiceActive(targetActive);
+                            setServiceActive(targetActive, false);
                         } else if (receiptWritten.get() && !frameAttempted.get()) {
                             clearWiperPositionUncertainty();
                         }
@@ -284,6 +393,7 @@ public class WiperColdService extends Service {
 
     private void stopIfIdle() {
         if (!isServiceActive()
+                && !wiperTogglePending
                 && !hasPendingWiperToggle()
                 && !isWiperEnabled()
                 && !isMediaPauseEnabled()
@@ -658,12 +768,16 @@ public class WiperColdService extends Service {
         return true;
     }
 
-    private void setServiceActive(boolean active) {
-        if (!getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
-                .edit()
-                .putBoolean(PREF_SERVICE_ACTIVE, active)
-                .putBoolean(PREF_POSITION_UNCERTAIN, false)
-                .commit()) {
+    private void setServiceActive(boolean active, boolean waitForDoorClose) {
+        SharedPreferences.Editor editor =
+                preferences
+                        .edit()
+                        .putBoolean(PREF_SERVICE_ACTIVE, active)
+                        .putBoolean(PREF_POSITION_UNCERTAIN, false);
+        if (waitForDoorClose) {
+            editor.putBoolean(PREF_WAIT_FOR_DOOR_CLOSE, true);
+        }
+        if (!editor.commit()) {
             Log.w(TAG, "Cannot persist accepted wiper service position=" + active);
         }
     }
@@ -723,6 +837,9 @@ public class WiperColdService extends Service {
         String action = intent != null ? intent.getAction() : null;
         Log.i(TAG, "onStartCommand() action=" + action);
         vehicleState.requestGearSnapshot();
+        if (ACTION_MANUAL_TOGGLE.equals(action)) {
+            beginManualToggle(intent.getParcelableExtra(EXTRA_REPLY));
+        }
         // Wake, sticky recreation and option changes reconcile the saved latch without toggling it
         // off.
         timerHandler.post(() -> evaluate("start " + action));
@@ -738,6 +855,11 @@ public class WiperColdService extends Service {
     public void onDestroy() {
         Log.i(TAG, "onDestroy()");
         destroyed = true;
+        if (manualReply != null) {
+            sendManualReply(
+                    manualReply, WiperMaintenanceCommand.failure(WiperMaintenanceCommand.SEND_FAILED));
+            manualReply = null;
+        }
         if (preferences != null && preferenceListener != null) {
             preferences.unregisterOnSharedPreferenceChangeListener(preferenceListener);
         }

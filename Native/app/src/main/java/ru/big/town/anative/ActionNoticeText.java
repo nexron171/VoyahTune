@@ -27,6 +27,9 @@ final class ActionNoticeText {
         if (action.startsWith("recycle:")) return "Рекуперация: " + mode(value);
         if (action.startsWith("suspension_maintenance:"))
             return "Сервисный режим подвески: " + operation;
+        if (action.startsWith("wiper_maintenance:")) {
+            return "Сервисный режим дворников: " + operation;
+        }
         if (action.startsWith("forced_ev:")) return "Force EV: " + operation;
         if (action.startsWith("pedestrian:")) return "Звук предупреждения пешеходов: " + operation;
         if (action.startsWith("rear_fog:")) return "Задний противотуманный фонарь: " + operation;

@@ -1,12 +1,15 @@
 package ru.big.town.restoremode.vehicle.steering;
 
 import ru.big.town.common.ClusterAppAction;
+import ru.big.town.common.WiperMaintenanceProtocol;
 
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
 public final class SteeringActions {
+    public static final String WIPER_MAINTENANCE_LABEL = "Сервисный режим дворников: вкл/выкл";
+
     public static final class Action {
         public final String id;
         public final String label;
@@ -80,6 +83,9 @@ public final class SteeringActions {
                             new Action(
                                     "toggle_suspension_maintenance",
                                     "Сервисный режим подвески: вкл/выкл"),
+                            new Action(
+                                    WiperMaintenanceProtocol.TOGGLE_ACTION,
+                                    WIPER_MAINTENANCE_LABEL),
                             new Action("toggle_forced_ev", "Force EV: вкл/выкл"),
                             new Action("toggle_pedestrian_sound", "Звук пешеходов: вкл/выкл"),
                             new Action("toggle_headlights", "Фары: выкл/ближний"),

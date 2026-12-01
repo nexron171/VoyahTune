@@ -24,6 +24,8 @@ import com.google.android.material.button.MaterialButton;
 import ru.big.town.common.CustomVoiceCommandProtocol;
 import ru.big.town.common.ScenarioProtocol;
 import ru.big.town.common.WallpaperProtocol;
+import ru.big.town.common.WiperMaintenanceProtocol;
+import ru.big.town.restoremode.vehicle.steering.SteeringActions;
 import ru.big.town.restoremode.R;
 import ru.big.town.restoremode.appearance.AppearanceSettings;
 import ru.big.town.restoremode.appearance.WallpaperStore;
@@ -1026,6 +1028,12 @@ public final class ScenarioSettingsPage {
             }
         }
 
+        VoiceCommandGroups.Group car = VoiceCommandGroups.Group.CAR;
+        String wiperToggle = WiperMaintenanceProtocol.TOGGLE_ACTION;
+        grouped.get(car)
+                .computeIfAbsent(subGroupFor(car, wiperToggle), key -> new ArrayList<>())
+                .add(new ActionNode(SteeringActions.WIPER_MAINTENANCE_LABEL, wiperToggle, null));
+
         List<ActionNode> sections = new ArrayList<>();
         for (VoiceCommandGroups.Group group : VoiceCommandGroups.Group.values()) {
             Map<String, List<ActionNode>> subsections = grouped.get(group);
@@ -1294,6 +1302,7 @@ public final class ScenarioSettingsPage {
                 }
                 if (action.startsWith("forced_ev:")
                         || action.startsWith("pedestrian:")
+                        || WiperMaintenanceProtocol.TOGGLE_ACTION.equals(action)
                         || action.startsWith("suspension_maintenance:")) {
                     return "Тумблеры";
                 }
@@ -1318,6 +1327,9 @@ public final class ScenarioSettingsPage {
     }
 
     private String actionTitle(String action) {
+        if (WiperMaintenanceProtocol.TOGGLE_ACTION.equals(action)) {
+            return SteeringActions.WIPER_MAINTENANCE_LABEL;
+        }
         if (WallpaperProtocol.handles(action)) {
             AppearanceSettings.Wallpaper wallpaper =
                     WallpaperStore.find(preferences, WallpaperProtocol.wallpaperId(action));

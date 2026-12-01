@@ -109,6 +109,13 @@ final class ColdWiperState {
         positionUncertain = false;
     }
 
+    synchronized void onManualSent(boolean target) {
+        onSent(target);
+        if (!target) {
+            waitForDoorClose = door != DOOR_CLOSED;
+        }
+    }
+
     private void updateAcceptedPosition(boolean target) {
         pendingTarget = null;
         active = target;
