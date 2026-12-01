@@ -127,7 +127,7 @@ final class DriveResetContractDriver {
                         }
 
                         @Override
-                        public void takeOverHybridEnergy(String energy) {
+                        public void takeOverDisplayedEnergy(String energy) {
                             saved.put("displayedEnergy", energy);
                         }
 

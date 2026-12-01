@@ -69,11 +69,11 @@ public final class AndroidDriveResetPlatform implements DriveResetModule.Platfor
     }
 
     @Override
-    public void takeOverHybridEnergy(String energy) {
+    public void takeOverDisplayedEnergy(String energy) {
         Bundle arguments = new Bundle();
         arguments.putString("energy", energy);
         AndroidDriveSettings.hook(
-                context.getContentResolver(), SmartSaveSettings.TAKE_OVER_HYBRID_ENERGY, arguments);
+                context.getContentResolver(), SmartSaveSettings.TAKE_OVER_DISPLAYED_ENERGY, arguments);
     }
 
     @Override

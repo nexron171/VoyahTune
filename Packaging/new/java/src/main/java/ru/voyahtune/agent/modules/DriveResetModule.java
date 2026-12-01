@@ -20,7 +20,7 @@ public final class DriveResetModule implements ModuleRuntime.Module {
 
         void save(String key, String value) throws Exception;
 
-        void takeOverHybridEnergy(String energy) throws Exception;
+        void takeOverDisplayedEnergy(String energy) throws Exception;
 
         void energyMenu(Object activity) throws Exception;
 
@@ -246,12 +246,12 @@ public final class DriveResetModule implements ModuleRuntime.Module {
     }
 
     private void recordDisplayedEnergyChoice(Object fragment, int mode) {
-        if (mode != 2 && mode != 4) return;
+        if (mode != 2 && mode != 3 && mode != 4) return;
         try {
             // The stock screen skips its setter when the tapped mode is already displayed.
             Object data = OemAccess.call(OemAccess.read(fragment, "binding"), "getDriveData");
             if (Integer.valueOf(mode).equals(OemAccess.call(data, "getPowerMode"))) {
-                platform.takeOverHybridEnergy(DriveSelection.energyName(mode));
+                platform.takeOverDisplayedEnergy(DriveSelection.energyName(mode));
             }
         } catch (Exception unavailable) {
             error("displayed-energy", unavailable);

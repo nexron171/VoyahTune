@@ -279,8 +279,8 @@ public final class AccModuleTest {
             try (AccContractDriver.Harness harness = new AccContractDriver.Harness(options)) {
                 harness.caller = 10;
                 require(
-                        harness.request(temporary(harness, 2)) == 0 && harness.revision == 0,
-                        "Temporary EV was rejected or persisted");
+                        harness.request(temporary(harness, 3)) == 0 && harness.revision == 0,
+                        "Temporary hybrid was rejected or persisted");
                 require(
                         harness.sends
                                 .get(0)
@@ -291,7 +291,7 @@ public final class AccModuleTest {
                 change.accept(harness);
                 require(
                         !harness.executeTask(0) && harness.taskExecutions == 0,
-                        "Stale temporary EV task was sent");
+                        "Stale temporary hybrid task was sent");
             }
         }
         JsonObject options = energyOptions();
@@ -299,7 +299,10 @@ public final class AccModuleTest {
         options.addProperty("smartSaveEnabled", true);
         try (AccContractDriver.Harness harness = new AccContractDriver.Harness(options)) {
             harness.caller = 10;
-            for (int energy : new int[] {2, 4, 2}) {
+            require(
+                    harness.request(temporary(harness, 2)) == -1 && harness.sends.isEmpty(),
+                    "Save automation accepted temporary EV");
+            for (int energy : new int[] {3, 4, 3}) {
                 require(
                         harness.request(temporary(harness, energy)) == 0,
                         "Valid temporary mode rejected");
@@ -311,8 +314,8 @@ public final class AccModuleTest {
             }
             harness.smartSave = false;
             require(
-                    harness.request(temporary(harness, 2)) == -1 && harness.sends.size() == 3,
-                    "Disabled Smart Save accepted temporary EV");
+                    harness.request(temporary(harness, 3)) == -1 && harness.sends.size() == 3,
+                    "Disabled Save automation accepted temporary hybrid");
             require(
                     harness.request(temporary(harness, 4)) == 0,
                     "Disable did not allow immediate SREV restore");

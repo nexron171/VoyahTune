@@ -41,15 +41,17 @@ public final class DriveResetModuleTest {
                     "UI selection was replaced or not tagged");
             harness.invoke(power, new DriveResetContractDriver.Fragment(), 4);
             require("SREV".equals(harness.saved.get("energy")), "UI power selection not persisted");
-            DriveResetContractDriver.Fragment temporaryFuel =
-                    new DriveResetContractDriver.Fragment();
-            temporaryFuel.displayedEnergy = 4;
-            int sendsBeforeTap = harness.bus.sends;
-            harness.invoke(power, temporaryFuel, 4);
-            require(
-                    "SREV".equals(harness.saved.get("displayedEnergy"))
-                            && harness.bus.sends == sendsBeforeTap,
-                    "Tapping displayed temporary fuel did not hand control back to the driver");
+            for (int displayedMode : new int[] {3, 4}) {
+                DriveResetContractDriver.Fragment fragment = new DriveResetContractDriver.Fragment();
+                fragment.displayedEnergy = displayedMode;
+                int sendsBeforeTap = harness.bus.sends;
+                harness.invoke(power, fragment, displayedMode);
+                String selection = displayedMode == 3 ? "REV" : "SREV";
+                require(
+                        selection.equals(harness.saved.get("displayedEnergy"))
+                                && harness.bus.sends == sendsBeforeTap,
+                        "Tapping displayed " + selection + " did not hand control back to the driver");
+            }
             RuntimeException binderFailure = new IllegalStateException("owned-Binder-failure");
             harness.bus.failure = binderFailure;
             int previousSends = harness.bus.sends;

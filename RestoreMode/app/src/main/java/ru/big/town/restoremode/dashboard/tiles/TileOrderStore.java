@@ -16,6 +16,7 @@ import ru.big.town.restoremode.widgets.climate.CabinTemperatureWidgetLayout;
 import ru.big.town.restoremode.widgets.climate.RecirculationWidgetLayout;
 import ru.big.town.restoremode.widgets.clock.ClockWidgetView;
 import ru.big.town.restoremode.widgets.dials.DialWidgetStore;
+import ru.big.town.restoremode.widgets.energy.EnergyAutomationTile;
 import ru.big.town.restoremode.widgets.energy.VehicleWidgets;
 import ru.big.town.restoremode.widgets.fragrance.FragranceWidgetLayout;
 import ru.big.town.restoremode.widgets.fuel.FuelFlapWidgetLayout;
@@ -60,6 +61,8 @@ public class TileOrderStore {
         "cardForcedEv",
         "cardSuspensionMaintenance",
         WiperMaintenanceWidgetDashboard.ID,
+        EnergyAutomationTile.SAVE_ID,
+        EnergyAutomationTile.HYBRID_ID,
         "cardBatteryHeat",
         "suspensionWidget",
         "cardSettings",
@@ -165,6 +168,8 @@ public class TileOrderStore {
             tiles.add(new Tile(Tile.TYPE_WIDGET, "cardForcedEv"));
             tiles.add(new Tile(Tile.TYPE_WIDGET, "cardSuspensionMaintenance"));
             tiles.add(new Tile(Tile.TYPE_WIDGET, WiperMaintenanceWidgetDashboard.ID));
+            tiles.add(new Tile(Tile.TYPE_WIDGET, EnergyAutomationTile.SAVE_ID));
+            tiles.add(new Tile(Tile.TYPE_WIDGET, EnergyAutomationTile.HYBRID_ID));
             tiles.add(new Tile(Tile.TYPE_WIDGET, "cardBatteryHeat"));
             tiles.add(new Tile(Tile.TYPE_WIDGET, "suspensionWidget"));
             tiles.add(new Tile(Tile.TYPE_WIDGET, "cardVoiceCommand"));

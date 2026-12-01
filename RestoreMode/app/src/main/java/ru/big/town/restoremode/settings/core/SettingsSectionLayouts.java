@@ -19,6 +19,7 @@ public final class SettingsSectionLayouts {
         layout(R.layout.settings_main_pedestrian_sound_battery_heat),
         layout(R.layout.settings_main_voice_scenarios),
         layout(R.layout.settings_main_forced_ev_suspension_maintenance),
+        layout(R.layout.settings_main_energy_automation),
         layout(R.layout.settings_main_launch_apps_suspension),
         layout(R.layout.settings_main_headlights_radio),
         layout(R.layout.settings_main_clock),

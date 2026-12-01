@@ -149,6 +149,18 @@ public final class AccPreferencesHarness {
             equal("REV",manual.getString("configuredEnergy"));
             equal(false,action(p,"takeOverHybridEnergy",tap,1).getBoolean("accepted"));
         });
+        scenario("driver can keep hybrid already shown during Save automation",()->{
+            Memory p=new Memory();p.disk.put("energy","SREV");acc(p,2,1);
+            Bundle tap=new Bundle();tap.putString("energy","REV");
+            equal(false,action(p,"takeOverHybridEnergy",tap,1).getBoolean("accepted"));
+            p.disk.put("smartSaveEnabled",true);
+            p.disk.put("hybridEngineHoldEnabled",true);
+            Bundle manual=action(p,"takeOverHybridEnergy",tap,1);
+            equal(true,manual.getBoolean("accepted"));
+            equal("REV",manual.getString("energy"));
+            equal("REV",manual.getString("configuredEnergy"));
+            equal(false,action(p,"takeOverHybridEnergy",tap,1).getBoolean("accepted"));
+        });
         scenario("one settings claim per ACC survives provider recreation",()->{
             Memory p=new Memory();Bundle first=acc(p,2,1);
             equal(1L,first.getLong("cycle",-1));equal("pending",first.getString("settingsStartup"));

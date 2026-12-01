@@ -190,7 +190,8 @@ public final class AccModule implements ModuleRuntime.Module {
             Request request = taskRequests.remove(invocation.receiver());
             if (request != null && request.temporary) {
                 try {
-                    if (!temporaryAllowed(request)) return false;
+                    if (!temporaryAllowed(request, platform.snapshot(request.component)))
+                        return false;
                 } catch (Exception unavailable) {
                     error("temporary-task", unavailable);
                     return false;
@@ -251,19 +252,21 @@ public final class AccModule implements ModuleRuntime.Module {
                 Object outgoing = OemAccess.construct(methods.type("android.os.Bundle"), vehicle);
                 for (String marker : MARKERS) OemAccess.call(outgoing, "remove", marker);
                 if (nativeCaller && flag(vehicle, "__vt_temporary_energy")) {
-                    Request request =
-                            Request.temporary(
-                                    component,
-                                    integer(vehicle, ENERGY),
-                                    longValue(vehicle, "__vt_energy_revision"),
-                                    longValue(vehicle, "__vt_energy_cycle"));
                     try {
-                        if (!temporaryAllowed(request)) return -1;
+                        Snapshot snapshot = platform.snapshot(component);
+                        Request request =
+                                Request.temporary(
+                                        component,
+                                        snapshot,
+                                        integer(vehicle, ENERGY),
+                                        longValue(vehicle, "__vt_energy_revision"),
+                                        longValue(vehicle, "__vt_energy_cycle"));
+                        if (!temporaryAllowed(request, snapshot)) return -1;
+                        sending.set(request);
                     } catch (Exception unavailable) {
                         error("temporary-request", unavailable);
                         return -1;
                     }
-                    sending.set(request);
                 } else if (automatic) {
                     Request request = null;
                     try {
@@ -390,10 +393,10 @@ public final class AccModule implements ModuleRuntime.Module {
         if (targets.energy != null) OemAccess.call(outgoing, "putInt", ENERGY, targets.energy);
     }
 
-    private boolean temporaryAllowed(Request request) throws Exception {
-        Snapshot snapshot = platform.snapshot(request.component);
+    private static boolean temporaryAllowed(Request request, Snapshot snapshot) {
         return snapshot.acc == 2
                 && snapshot.automation != null
+                && snapshot.automation == request.snapshot.automation
                 && snapshot.revision == request.revision
                 && snapshot.cycle == request.cycle
                 && snapshot.automation.allows(request.energy, snapshot.automationEnabled);
@@ -554,8 +557,9 @@ public final class AccModule implements ModuleRuntime.Module {
             return new Request(component, snapshot, false, -1, snapshot.revision, snapshot.cycle);
         }
 
-        static Request temporary(Object component, int energy, long revision, long cycle) {
-            return new Request(component, null, true, energy, revision, cycle);
+        static Request temporary(
+                Object component, Snapshot snapshot, int energy, long revision, long cycle) {
+            return new Request(component, snapshot, true, energy, revision, cycle);
         }
     }
 }

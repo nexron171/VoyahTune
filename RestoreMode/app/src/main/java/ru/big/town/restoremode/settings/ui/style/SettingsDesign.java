@@ -22,7 +22,9 @@ import com.google.android.material.button.MaterialButton;
 import ru.big.town.restoremode.R;
 import ru.big.town.restoremode.settings.shell.SettingsNavigationDrawable;
 import ru.big.town.restoremode.settings.ui.controls.SettingsChoiceGroup;
+import ru.big.town.common.VehiclePlatform;
 import ru.big.town.restoremode.widgets.apps.AppWidgetStore;
+import ru.big.town.restoremode.widgets.energy.EnergyAutomationTile;
 
 /** Presentation only: never replaces setting listeners or writes preferences. */
 public final class SettingsDesign {
@@ -392,6 +394,14 @@ public final class SettingsDesign {
         }
         for (String key : defaultsOff) {
             if (preferences.getBoolean(key, false)) {
+                enabled++;
+            }
+        }
+        if (VehiclePlatform.current().isH97XY()) {
+            if (preferences.getBoolean(EnergyAutomationTile.SAVE_VISIBLE, false)) {
+                enabled++;
+            }
+            if (preferences.getBoolean(EnergyAutomationTile.HYBRID_VISIBLE, false)) {
                 enabled++;
             }
         }

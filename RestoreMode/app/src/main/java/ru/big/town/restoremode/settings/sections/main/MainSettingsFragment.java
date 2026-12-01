@@ -21,6 +21,7 @@ import android.widget.Switch;
 import android.widget.TextView;
 
 import ru.big.town.common.CarPlayTarget;
+import ru.big.town.common.VehiclePlatform;
 import ru.big.town.restoremode.R;
 import ru.big.town.restoremode.dashboard.DashboardProfile;
 import ru.big.town.restoremode.dashboard.tiles.TileOrderStore;
@@ -46,6 +47,7 @@ import ru.big.town.restoremode.widgets.climate.CabinTemperatureWidgetLayout;
 import ru.big.town.restoremode.widgets.climate.RecirculationWidgetLayout;
 import ru.big.town.restoremode.widgets.clock.ClockWidgetView;
 import ru.big.town.restoremode.widgets.dials.DialWidgetStore;
+import ru.big.town.restoremode.widgets.energy.EnergyAutomationTile;
 import ru.big.town.restoremode.widgets.energy.EnergyWidgetPreferences;
 import ru.big.town.restoremode.widgets.fragrance.FragranceWidgetLayout;
 import ru.big.town.restoremode.widgets.fuel.FuelFlapWidgetLayout;
@@ -231,6 +233,17 @@ public class MainSettingsFragment extends SettingsSectionFragment {
         bindShowSwitch(R.id.switchShowSuspensionMaintenance, "showSuspensionMaintenance", false);
         bindShowSwitch(
                 R.id.switchShowWiperMaintenance, WiperMaintenanceWidgetDashboard.VISIBLE, false);
+        View energyAutomationRow = settingView(R.id.energyAutomationWidgets);
+        if (energyAutomationRow != null) {
+            if (VehiclePlatform.current().isH97XY()) {
+                bindShowSwitch(
+                        R.id.switchShowSaveEngineStop, EnergyAutomationTile.SAVE_VISIBLE, false);
+                bindShowSwitch(
+                        R.id.switchShowHybridEngineHold, EnergyAutomationTile.HYBRID_VISIBLE, false);
+            } else {
+                energyAutomationRow.setVisibility(View.GONE);
+            }
+        }
         bindShowSwitch(
                 R.id.switchShowLaunchAppsWidget,
                 "showLaunchAppsWidget",

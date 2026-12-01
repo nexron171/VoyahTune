@@ -50,10 +50,10 @@ final class SmartSavePolicy {
             return VehicleRestorePolicy.SOC_SREV;
         }
         if (speed < 15) {
-            return VehicleRestorePolicy.SOC_EV;
+            return VehicleRestorePolicy.SOC_REV;
         }
-        return currentMode == VehicleRestorePolicy.SOC_EV
-                ? VehicleRestorePolicy.SOC_EV
+        return currentMode == VehicleRestorePolicy.SOC_REV
+                ? VehicleRestorePolicy.SOC_REV
                 : VehicleRestorePolicy.SOC_SREV;
     }
 }

@@ -220,15 +220,18 @@ public final class DriveSelectionPreferences {
                     throw new IllegalStateException("Recuperation target not persisted");
                 }
             }
-        } else if (SmartSaveSettings.TAKE_OVER_HYBRID_ENERGY.equals(action)) {
+        } else if (SmartSaveSettings.TAKE_OVER_DISPLAYED_ENERGY.equals(action)) {
             String chosen = args.getString("energy");
+            Automation selected =
+                    Automation.selected(energy(prefs), prefs.getBoolean("forcedEv", false));
             boolean accepted =
                     accRestore
                             && prefs.getInt(ACC, -1) == 2
-                            && prefs.getBoolean(SmartSaveSettings.HYBRID_ENGINE_HOLD, false)
-                            && !prefs.getBoolean("forcedEv", false)
-                            && "REV".equals(energy(prefs))
-                            && ("EV".equals(chosen) || "SREV".equals(chosen))
+                            && selected != null
+                            && prefs.getBoolean(selected.option, false)
+                            && (selected == Automation.SMART_SAVE
+                                    ? "REV".equals(chosen)
+                                    : "EV".equals(chosen) || "SREV".equals(chosen))
                             && selectEnergy(prefs, chosen, false);
             Bundle result = snapshot(prefs, accRestore);
             result.putBoolean("accepted", accepted);

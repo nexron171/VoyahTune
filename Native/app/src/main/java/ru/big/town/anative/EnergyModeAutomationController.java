@@ -27,6 +27,8 @@ import java.util.function.BooleanSupplier;
 final class EnergyModeAutomationController implements AutoCloseable {
     private static final String TAG = "EnergyModeAutomation";
     private static final long CHARGE_INTERVAL_MS = 60_000;
+    // Keep ownership of pending or applied low-speed overrides across upgrades.
+    private static final String TEMPORARY_SAVE_OVERRIDE = "temporaryElectric";
     private static final Uri SETTINGS_URI =
             Uri.parse("content://ru.big.town.restoremode.restoremodecontentprovider/");
     private static final OemVehicleStateTransport.StateKey MODE =
@@ -60,7 +62,7 @@ final class EnergyModeAutomationController implements AutoCloseable {
     private Automation automation;
     private EnergyModeSession session;
     private boolean connected;
-    private boolean temporaryElectric;
+    private boolean temporarySaveOverride;
     private int temporaryFuelTarget;
     private int confirmedFuelTarget = EnergyModeSession.NO_FUEL_TARGET;
     private int requestedFuelTarget = EnergyModeSession.NO_FUEL_TARGET;
@@ -79,7 +81,7 @@ final class EnergyModeAutomationController implements AutoCloseable {
         this.context = context.getApplicationContext();
         preferences = context.getSharedPreferences("SmartSave", Context.MODE_PRIVATE);
         policy = new SmartSavePolicy(preferences.getBoolean("chargingLocked", false));
-        temporaryElectric = preferences.getBoolean("temporaryElectric", false);
+        temporarySaveOverride = preferences.getBoolean(TEMPORARY_SAVE_OVERRIDE, false);
         temporaryFuelTarget =
                 preferences.getInt("temporaryFuelTarget", EnergyModeSession.NO_FUEL_TARGET);
         if (preferences.getBoolean("manualSaveHeld", false)) {
@@ -159,7 +161,7 @@ final class EnergyModeAutomationController implements AutoCloseable {
             temporaryFuelTarget = EnergyModeSession.NO_FUEL_TARGET;
         }
         if (automation != Automation.SMART_SAVE) {
-            temporaryElectric = false;
+            temporarySaveOverride = false;
         } else if (newSelection) {
             policy.holdManualSave();
         }
@@ -170,7 +172,7 @@ final class EnergyModeAutomationController implements AutoCloseable {
         }
         if (!configuration.getBoolean(automation.option, false)) {
             stopWatching();
-            if ((temporaryElectric || temporaryFuelTarget != EnergyModeSession.NO_FUEL_TARGET)
+            if ((temporarySaveOverride || temporaryFuelTarget != EnergyModeSession.NO_FUEL_TARGET)
                     && requestedMode != automation.selectedMode) {
                 requestMode(
                         automation.selectedMode,
@@ -327,9 +329,10 @@ final class EnergyModeAutomationController implements AutoCloseable {
             requestedMode = -1;
             requestSubmitted = false;
         }
-        if (observedMode == VehicleRestorePolicy.SOC_SREV
-                && requestedMode != VehicleRestorePolicy.SOC_EV) {
-            temporaryElectric = false;
+        if (automation == Automation.SMART_SAVE
+                && observedMode == automation.selectedMode
+                && requestedMode != automation.temporaryMode) {
+            temporarySaveOverride = false;
         }
     }
 
@@ -342,7 +345,7 @@ final class EnergyModeAutomationController implements AutoCloseable {
         int currentMode = requestedMode >= 0 ? requestedMode : observedMode;
         int desiredMode = session.desiredMode(now, currentMode);
         int fuelTarget = session.fuelTargetPercent();
-        if (desiredMode == VehicleRestorePolicy.SOC_REV) {
+        if (automation == Automation.HYBRID && desiredMode == automation.selectedMode) {
             confirmedFuelTarget = EnergyModeSession.NO_FUEL_TARGET;
             if (observedMode == desiredMode && requestedMode < 0) {
                 temporaryFuelTarget = EnergyModeSession.NO_FUEL_TARGET;
@@ -405,9 +408,9 @@ final class EnergyModeAutomationController implements AutoCloseable {
         final long cycle = configuration.getLong("cycle", -1);
         final long modeBeforeRequest = modeRevision;
         logDecision("request", mode, reason);
-        if (mode == VehicleRestorePolicy.SOC_EV) {
-            // Record ownership before enqueueing so disabling can cancel a pending EV as well.
-            temporaryElectric = true;
+        if (owner == Automation.SMART_SAVE && mode == owner.temporaryMode) {
+            // Disabling also needs to cancel a pending override.
+            temporarySaveOverride = true;
             persistState();
         } else if (fuelTarget >= 0) {
             temporaryFuelTarget = fuelTarget;
@@ -476,7 +479,7 @@ final class EnergyModeAutomationController implements AutoCloseable {
         long cycle = configuration.getLong("cycle", -1);
         long selection = configuration.getLong("energySelectionRevision", 0);
         if (preferences.getBoolean("chargingLocked", false) == policy.isChargingLocked()
-                && preferences.getBoolean("temporaryElectric", false) == temporaryElectric
+                && preferences.getBoolean(TEMPORARY_SAVE_OVERRIDE, false) == temporarySaveOverride
                 && preferences.getInt("temporaryFuelTarget", EnergyModeSession.NO_FUEL_TARGET)
                         == temporaryFuelTarget
                 && preferences.getLong("energyCycle", -1) == cycle
@@ -491,7 +494,7 @@ final class EnergyModeAutomationController implements AutoCloseable {
                 .putInt("temporaryFuelTarget", temporaryFuelTarget)
                 .putBoolean("manualSaveHeld", policy.isManualSaveHeld())
                 .putBoolean("chargingLocked", policy.isChargingLocked())
-                .putBoolean("temporaryElectric", temporaryElectric)
+                .putBoolean(TEMPORARY_SAVE_OVERRIDE, temporarySaveOverride)
                 .apply();
     }
 

@@ -63,7 +63,9 @@ import com.google.android.material.snackbar.Snackbar;
 
 import ru.big.town.common.CarPlayTarget;
 import ru.big.town.common.CarPlayWidgetProtocol;
+import ru.big.town.common.SmartSaveSettings.Automation;
 import ru.big.town.common.TripProtocol;
+import ru.big.town.common.VehiclePlatform;
 import ru.big.town.restoremode.AdvanceActivity;
 import ru.big.town.restoremode.AdvanceActivityStarButton;
 import ru.big.town.restoremode.BuildConfig;
@@ -104,6 +106,7 @@ import ru.big.town.restoremode.widgets.climate.RecirculationWidgetLayout;
 import ru.big.town.restoremode.widgets.clock.ClockWidgetView;
 import ru.big.town.restoremode.widgets.dials.DialWidgetStore;
 import ru.big.town.restoremode.widgets.energy.CarAppearance;
+import ru.big.town.restoremode.widgets.energy.EnergyAutomationTile;
 import ru.big.town.restoremode.widgets.energy.EnergyWidgetPreferences;
 import ru.big.town.restoremode.widgets.energy.TripWidgetView;
 import ru.big.town.restoremode.widgets.energy.VehicleWidgetView;
@@ -1962,6 +1965,10 @@ public class DashboardActivity extends AppCompatActivity {
                 return "showSuspensionMaintenance";
             case WiperMaintenanceWidgetDashboard.ID:
                 return WiperMaintenanceWidgetDashboard.VISIBLE;
+            case EnergyAutomationTile.SAVE_ID:
+                return EnergyAutomationTile.SAVE_VISIBLE;
+            case EnergyAutomationTile.HYBRID_ID:
+                return EnergyAutomationTile.HYBRID_VISIBLE;
             case "cardForcedEv":
                 return "showForcedEv";
             case "cardVoiceCommand":
@@ -1990,6 +1997,10 @@ public class DashboardActivity extends AppCompatActivity {
             return true;
         }
         switch (widgetId) {
+            case EnergyAutomationTile.SAVE_ID:
+            case EnergyAutomationTile.HYBRID_ID:
+                return VehiclePlatform.current().isH97XY()
+                        && sharedPreferences.getBoolean(key, false);
             case "tripCard":
             case "cardLeaveCar":
             case "cardWashMode":
@@ -2612,6 +2623,16 @@ public class DashboardActivity extends AppCompatActivity {
                         break;
                     case WiperMaintenanceWidgetDashboard.ID:
                         widgetView = wiperMaintenanceWidget.create(splitTilesGrid);
+                        break;
+                    case EnergyAutomationTile.SAVE_ID:
+                    case EnergyAutomationTile.HYBRID_ID:
+                        widgetView =
+                                EnergyAutomationTile.create(
+                                        splitTilesGrid,
+                                        settingsPreferences,
+                                        EnergyAutomationTile.SAVE_ID.equals(tile.id)
+                                                ? Automation.SMART_SAVE
+                                                : Automation.HYBRID);
                         break;
                     case "cardForcedEv":
                         widgetView = inf.inflate(R.layout.tile_forced_ev, splitTilesGrid, false);

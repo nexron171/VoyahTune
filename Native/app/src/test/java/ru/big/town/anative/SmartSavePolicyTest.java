@@ -7,37 +7,37 @@ import static org.junit.Assert.assertTrue;
 import org.junit.Test;
 
 public class SmartSavePolicyTest {
-    private static final int ELECTRIC = VehicleRestorePolicy.SOC_EV;
+    private static final int HYBRID = VehicleRestorePolicy.SOC_REV;
     private static final int SAVE = VehicleRestorePolicy.SOC_SREV;
 
     @Test
     public void speedUsesStrictThresholdsAndHoldsModeInBetween() {
         SmartSavePolicy policy = new SmartSavePolicy(false);
-        assertEquals(ELECTRIC, policy.desiredMode(22, 25, 14, SAVE));
+        assertEquals(HYBRID, policy.desiredMode(22, 25, 14, SAVE));
         assertEquals(SAVE, policy.desiredMode(22, 25, 15, SAVE));
-        assertEquals(ELECTRIC, policy.desiredMode(22, 25, 15, ELECTRIC));
-        assertEquals(ELECTRIC, policy.desiredMode(22, 25, 35, ELECTRIC));
+        assertEquals(HYBRID, policy.desiredMode(22, 25, 15, HYBRID));
+        assertEquals(HYBRID, policy.desiredMode(22, 25, 35, HYBRID));
         assertEquals(SAVE, policy.desiredMode(22, 25, 35, SAVE));
-        assertEquals(SAVE, policy.desiredMode(22, 25, 36, ELECTRIC));
+        assertEquals(SAVE, policy.desiredMode(22, 25, 36, HYBRID));
     }
 
     @Test
     public void chargeLockAndRecoveryIncludeTheirExactThresholdsForEveryTarget() {
         for (int target = 25; target <= 80; target += 5) {
             SmartSavePolicy policy = new SmartSavePolicy(false);
-            assertEquals(ELECTRIC, policy.desiredMode(target - 4.9f, target, 0, SAVE));
+            assertEquals(HYBRID, policy.desiredMode(target - 4.9f, target, 0, SAVE));
             assertFalse(policy.isChargingLocked());
 
-            assertEquals(SAVE, policy.desiredMode(target - 5f, target, 0, ELECTRIC));
+            assertEquals(SAVE, policy.desiredMode(target - 5f, target, 0, HYBRID));
             assertTrue(policy.isChargingLocked());
             assertEquals(SAVE, policy.desiredMode(target - 2.6f, target, 35, SAVE));
             assertTrue(policy.isChargingLocked());
 
             assertEquals(SAVE, policy.desiredMode(target - 2.5f, target, 35, SAVE));
             assertFalse(policy.isChargingLocked());
-            assertEquals(ELECTRIC, policy.desiredMode(target - 4.9f, target, 0, SAVE));
+            assertEquals(HYBRID, policy.desiredMode(target - 4.9f, target, 0, SAVE));
             assertFalse(policy.isChargingLocked());
-            assertEquals(SAVE, policy.desiredMode(target - 5.1f, target, 0, ELECTRIC));
+            assertEquals(SAVE, policy.desiredMode(target - 5.1f, target, 0, HYBRID));
             assertTrue(policy.isChargingLocked());
         }
     }
@@ -45,7 +45,7 @@ public class SmartSavePolicyTest {
     @Test
     public void recoveredChargeWaitsForThirtyFiveBeforeReturningToSmartMode() {
         SmartSavePolicy policy = new SmartSavePolicy(false);
-        assertEquals(SAVE, policy.desiredMode(75, 80, 0, ELECTRIC));
+        assertEquals(SAVE, policy.desiredMode(75, 80, 0, HYBRID));
         assertTrue(policy.isChargingLocked());
 
         for (int speed : new int[] {0, 14, 15, 34}) {
@@ -56,8 +56,8 @@ public class SmartSavePolicyTest {
         assertEquals(SAVE, policy.desiredMode(77.5f, 80, 35, SAVE));
         assertFalse(policy.isChargingLocked());
         assertEquals(SAVE, policy.desiredMode(77.5f, 80, 15, SAVE));
-        assertEquals(ELECTRIC, policy.desiredMode(77.5f, 80, 14, SAVE));
-        assertEquals(ELECTRIC, policy.desiredMode(77.4f, 80, 0, ELECTRIC));
+        assertEquals(HYBRID, policy.desiredMode(77.5f, 80, 14, SAVE));
+        assertEquals(HYBRID, policy.desiredMode(77.4f, 80, 0, HYBRID));
         assertFalse(policy.isChargingLocked());
     }
 
@@ -65,7 +65,7 @@ public class SmartSavePolicyTest {
     public void speedAloneCannotReleaseChargeLock() {
         SmartSavePolicy policy = new SmartSavePolicy(true);
         for (int speed : new int[] {35, 36, 80}) {
-            assertEquals(SAVE, policy.desiredMode(77.4f, 80, speed, ELECTRIC));
+            assertEquals(SAVE, policy.desiredMode(77.4f, 80, speed, HYBRID));
             assertTrue(policy.isChargingLocked());
         }
 
@@ -77,7 +77,7 @@ public class SmartSavePolicyTest {
     public void reachingFullTargetStillRequiresDrivingSpeedToReleaseChargeLock() {
         SmartSavePolicy policy = new SmartSavePolicy(true);
         for (int speed : new int[] {-1, 0, 34}) {
-            assertEquals(SAVE, policy.desiredMode(80, 80, speed, ELECTRIC));
+            assertEquals(SAVE, policy.desiredMode(80, 80, speed, HYBRID));
             assertTrue(policy.isChargingLocked());
         }
 
@@ -88,7 +88,7 @@ public class SmartSavePolicyTest {
     @Test
     public void lockSurvivesControllerRecreationAndFollowsChangedTarget() {
         SmartSavePolicy previous = new SmartSavePolicy(false);
-        assertEquals(SAVE, previous.desiredMode(20, 25, 0, ELECTRIC));
+        assertEquals(SAVE, previous.desiredMode(20, 25, 0, HYBRID));
         SmartSavePolicy policy = new SmartSavePolicy(previous.isChargingLocked());
         assertEquals(SAVE, policy.desiredMode(22.5f, 25, 0, SAVE));
         assertTrue(policy.isChargingLocked());
@@ -97,28 +97,28 @@ public class SmartSavePolicyTest {
         assertTrue(policy.isChargingLocked());
         assertEquals(SAVE, policy.desiredMode(27.5f, 30, 35, SAVE));
         assertFalse(policy.isChargingLocked());
-        assertEquals(ELECTRIC, policy.desiredMode(27.5f, 30, 0, SAVE));
+        assertEquals(HYBRID, policy.desiredMode(27.5f, 30, 0, SAVE));
 
-        assertEquals(SAVE, policy.desiredMode(74.9f, 80, 0, ELECTRIC));
+        assertEquals(SAVE, policy.desiredMode(74.9f, 80, 0, HYBRID));
         assertEquals(SAVE, policy.desiredMode(74.9f, 75, 0, SAVE));
         assertTrue(policy.isChargingLocked());
         assertEquals(SAVE, policy.desiredMode(74.9f, 75, 35, SAVE));
         assertFalse(policy.isChargingLocked());
-        assertEquals(ELECTRIC, policy.desiredMode(74.9f, 75, 0, SAVE));
+        assertEquals(HYBRID, policy.desiredMode(74.9f, 75, 0, SAVE));
     }
 
     @Test
-    public void unavailableMeasurementsDoNotAllowElectricOrReleaseChargeLock() {
+    public void unavailableMeasurementsDoNotAllowHybridOrReleaseChargeLock() {
         SmartSavePolicy policy = new SmartSavePolicy(true);
         for (float charge : new float[] {Float.NaN, Float.POSITIVE_INFINITY, -1, 101}) {
-            assertEquals(SAVE, policy.desiredMode(charge, 25, 35, ELECTRIC));
+            assertEquals(SAVE, policy.desiredMode(charge, 25, 35, HYBRID));
             assertTrue(policy.isChargingLocked());
         }
         for (int target : new int[] {-1, 0, 24, 26, 85}) {
-            assertEquals(SAVE, policy.desiredMode(100, target, 35, ELECTRIC));
+            assertEquals(SAVE, policy.desiredMode(100, target, 35, HYBRID));
             assertTrue(policy.isChargingLocked());
         }
-        assertEquals(SAVE, policy.desiredMode(25, 25, -1, ELECTRIC));
+        assertEquals(SAVE, policy.desiredMode(25, 25, -1, HYBRID));
         assertTrue(policy.isChargingLocked());
     }
 
@@ -128,7 +128,7 @@ public class SmartSavePolicyTest {
         policy.holdManualSave();
         for (int speed : new int[] {0, 5, 14, 15, 35}) {
             policy.onSpeedChanged(speed);
-            assertEquals(SAVE, policy.desiredMode(78, 25, speed, ELECTRIC));
+            assertEquals(SAVE, policy.desiredMode(78, 25, speed, HYBRID));
             assertEquals(SAVE, policy.desiredMode(78, 80, speed, SAVE));
             assertTrue(policy.isManualSaveHeld());
         }
@@ -139,6 +139,6 @@ public class SmartSavePolicyTest {
         assertFalse(policy.isManualSaveHeld());
         assertEquals(SAVE, policy.desiredMode(78, 25, 36, SAVE));
         policy.onSpeedChanged(14);
-        assertEquals(ELECTRIC, policy.desiredMode(78, 25, 14, SAVE));
+        assertEquals(HYBRID, policy.desiredMode(78, 25, 14, SAVE));
     }
 }

@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ru.big.town.restoremode.settings.ui.layout.SettingsGrid
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/energyAutomationWidgets"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    app:settingsColumns="2">
+
+    <ru.big.town.restoremode.settings.ui.layout.SettingsWidgetCard
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:background="@drawable/settings_card"
+        app:settingsToggleRef="@id/switchShowSaveEngineStop"
+        android:padding="1dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:paddingHorizontal="24dp"
+            android:paddingVertical="22dp"
+            android:minHeight="100dp">
+
+            <ImageView
+                android:layout_width="52dp"
+                android:layout_height="52dp"
+                android:padding="12dp"
+                android:src="@drawable/settings_icon_fuel"
+                android:background="@drawable/settings_icon"
+                android:importantForAccessibility="no"
+                android:layout_marginEnd="16dp" />
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:layout_marginEnd="12dp"
+                android:text="@string/smart_save_title"
+                android:textSize="23sp"
+                android:textColor="#f3f5fa"
+                android:includeFontPadding="false" />
+
+            <ru.big.town.restoremode.settings.ui.controls.SettingsToggle
+                android:id="@+id/switchShowSaveEngineStop"
+                android:layout_width="58dp"
+                android:layout_height="32dp"
+                android:contentDescription="@string/smart_save_title"
+                android:thumb="@drawable/switch_thumb"
+                android:track="@drawable/switch_track" />
+        </LinearLayout>
+    </ru.big.town.restoremode.settings.ui.layout.SettingsWidgetCard>
+
+    <ru.big.town.restoremode.settings.ui.layout.SettingsWidgetCard
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:background="@drawable/settings_card"
+        app:settingsToggleRef="@id/switchShowHybridEngineHold"
+        android:padding="1dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:paddingHorizontal="24dp"
+            android:paddingVertical="22dp"
+            android:minHeight="100dp">
+
+            <ImageView
+                android:layout_width="52dp"
+                android:layout_height="52dp"
+                android:padding="12dp"
+                android:src="@drawable/settings_icon_leaf"
+                android:background="@drawable/settings_icon"
+                android:importantForAccessibility="no"
+                android:layout_marginEnd="16dp" />
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:layout_marginEnd="12dp"
+                android:text="@string/hybrid_engine_hold_title"
+                android:textSize="23sp"
+                android:textColor="#f3f5fa"
+                android:includeFontPadding="false" />
+
+            <ru.big.town.restoremode.settings.ui.controls.SettingsToggle
+                android:id="@+id/switchShowHybridEngineHold"
+                android:layout_width="58dp"
+                android:layout_height="32dp"
+                android:contentDescription="@string/hybrid_engine_hold_title"
+                android:thumb="@drawable/switch_thumb"
+                android:track="@drawable/switch_track" />
+        </LinearLayout>
+    </ru.big.town.restoremode.settings.ui.layout.SettingsWidgetCard>
+</ru.big.town.restoremode.settings.ui.layout.SettingsGrid>

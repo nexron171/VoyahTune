@@ -259,7 +259,7 @@ public class SettingsContentProvider extends ContentProvider {
                 result.putBoolean("settingsDispatched", dispatched);
             }
             boolean tookOver =
-                    SmartSaveSettings.TAKE_OVER_HYBRID_ENERGY.equals(arg)
+                    SmartSaveSettings.TAKE_OVER_DISPLAYED_ENERGY.equals(arg)
                             && result.getBoolean("accepted");
             if (("user".equals(arg) || tookOver) && extras != null) {
                 if (extras.containsKey("mode")) {
