@@ -9,7 +9,6 @@ import java.lang.reflect.Method;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 
@@ -37,9 +36,10 @@ public final class CabinClimateModule implements ModuleRuntime.Module {
     private final HookRegistry hooks;
     private final LongSupplier clock;
     private final Delivery delivery;
-    private final AtomicBoolean started = new AtomicBoolean();
-    private volatile Sample latest;
     private final Set<Method> parsers = new LinkedHashSet<>();
+    private volatile Sample latest;
+    private volatile int lastPublishedRaw = -1;
+    private Sample lastQueuedSample;
 
     public CabinClimateModule(
             MethodAccess methods, HookRegistry hooks, LongSupplier clock, Delivery delivery) {
@@ -85,44 +85,58 @@ public final class CabinClimateModule implements ModuleRuntime.Module {
                                                 && frame.length == 8
                                                 && frame[1] >= 0
                                                 && frame[1] < 255) {
-                                            latest = new Sample(frame[1], clock.getAsLong());
-                                            if (started.compareAndSet(false, true)) {
-                                                try {
-                                                    scope.schedule(0, () -> publish(scope));
-                                                } catch (Exception failure) {
-                                                    started.set(false);
-                                                    delivery.error(failure);
-                                                }
-                                            }
+                                            accept(scope, frame[1]);
                                         }
                                         return result;
                                     })));
         }
-        scope.own(
-                () -> {
-                    latest = null;
-                    started.set(false);
-                });
+        scope.own(this::reset);
     }
 
-    private void publish(ModuleScope scope) {
+    private synchronized void accept(ModuleScope scope, int raw) {
+        Sample sample = new Sample(raw, clock.getAsLong());
+        latest = sample;
+        if (lastQueuedSample != null && lastQueuedSample.raw == raw) return;
         try {
-            Sample sample = latest;
-            if (sample != null) delivery.publish(sample);
+            enqueue(scope, sample);
         } catch (Exception failure) {
             delivery.error(failure);
-        } finally {
-            try {
-                scope.schedule(60_000, () -> publish(scope));
-            } catch (Exception failure) {
-                if (!scope.stoppingOrFailed()) delivery.error(failure);
+        }
+    }
+
+    private void enqueue(ModuleScope scope, Sample sample) throws Exception {
+        lastQueuedSample = sample;
+        try {
+            scope.schedule(0, () -> publish(sample));
+        } catch (Exception failure) {
+            lastQueuedSample = null;
+            throw failure;
+        }
+    }
+
+    private void publish(Sample sample) {
+        try {
+            delivery.publish(sample);
+            lastPublishedRaw = sample.raw;
+        } catch (Exception failure) {
+            synchronized (this) {
+                if (lastQueuedSample == sample) lastQueuedSample = null;
             }
+            delivery.error(failure);
         }
     }
 
     @Override
-    public void configure(ModuleScope scope, Map<String, String> configuration) throws Exception {
-        // A new runtime revision cancels the previous scope timers.
-        if (latest != null) scope.schedule(0, () -> publish(scope));
+    public synchronized void configure(ModuleScope scope, Map<String, String> configuration)
+            throws Exception {
+        // The new revision cancels deliveries still queued by the previous scope.
+        lastQueuedSample = latest;
+        if (latest != null && latest.raw != lastPublishedRaw) enqueue(scope, latest);
+    }
+
+    private synchronized void reset() {
+        latest = null;
+        lastQueuedSample = null;
+        lastPublishedRaw = -1;
     }
 }

@@ -64,16 +64,20 @@ public final class CabinClimateModuleTest {
                 "Changed OEM processing or synchronous delivery");
         scheduler.advance(0);
         require(sent.equals(List.of(121)), "Initial frame was not delivered immediately");
-        scheduler.advance(59_999);
-        require(sent.size() == 1, "Published faster than once a minute");
-        scheduler.advance(1);
-        require(sent.equals(List.of(121, 121)), "Unchanged measurement not republished");
+        scheduler.advance(10);
+        backend.invoke(parser, decoder, new int[] {117, 121, 124, 0, 120, 58, 114, 1}, true);
+        scheduler.advance(0);
+        require(sent.equals(List.of(121)), "Unchanged measurement was published");
+        require(caches.get(0).get().sampledAt == 10, "Repeated frame did not refresh the cache");
         backend.invoke(parser, decoder, new int[] {117, 124, 124, 0, 120, 58, 114, 1}, true);
         require(caches.get(0).get().raw == 124, "Restart cache not updated");
         backend.invoke(parser, decoder, new int[] {117, 255, 124, 0, 120, 58, 114, 1}, true);
         backend.invoke(parser, decoder, new int[] {117, 100}, true);
+        scheduler.advance(0);
+        require(sent.equals(List.of(121, 124)), "Changed measurement was not published immediately");
         scheduler.advance(60_000);
-        require(sent.equals(List.of(121, 121, 124)), "Invalid frame erased last valid measurement");
+        require(sent.equals(List.of(121, 124)), "Periodic publication continued");
+        require(caches.get(0).get().raw == 124, "Invalid frame erased last valid measurement");
         decoder.fail = true;
         try {
             backend.invoke(parser, decoder, new int[] {117, 126, 124, 0, 120, 58, 114, 1}, true);
@@ -81,13 +85,11 @@ public final class CabinClimateModuleTest {
         } catch (IllegalStateException expected) {
             require(caches.get(0).get().raw == 124, "Failed OEM processing changed the sample");
         }
+        decoder.fail = false;
+        backend.invoke(parser, decoder, new int[] {117, 123, 124, 0, 120, 58, 114, 1}, true);
         runtime.apply("code", 2, List.of("cabin-climate"), Map.of());
         scheduler.advance(0);
-        require(sent.size() == 4, "Reconfiguration did not restore the observation timer");
-        scheduler.advance(60_000);
-        require(
-                sent.size() == 5 && sent.get(4) == 124,
-                "Reconfigured timer stopped or duplicated delivery");
+        require(sent.equals(List.of(121, 124, 123)), "Reconfiguration lost the pending change");
         Method otherParser =
                 OtherDecoder.class.getMethod("onACControlChangeData", int[].class, boolean.class);
         backend.invoke(
@@ -95,13 +97,14 @@ public final class CabinClimateModuleTest {
                 new OtherDecoder(),
                 new int[] {117, 122, 124, 0, 120, 58, 114, 1},
                 true);
-        scheduler.advance(60_000);
+        backend.invoke(parser, decoder, new int[] {117, 124, 124, 0, 120, 58, 114, 1}, true);
+        scheduler.advance(0);
         require(
-                sent.size() == 6 && sent.get(5) == 122,
-                "Another available OEM adapter was ignored");
+                sent.equals(List.of(121, 124, 123, 122, 124)),
+                "Changes from different OEM adapters were not delivered in order");
         runtime.close();
         scheduler.advance(120_000);
-        require(sent.size() == 6 && failures.isEmpty(), "Closed module still delivered or failed");
+        require(sent.size() == 5 && failures.isEmpty(), "Closed module still delivered or failed");
         System.out.println("CabinClimateModuleTest: passed");
     }
 
