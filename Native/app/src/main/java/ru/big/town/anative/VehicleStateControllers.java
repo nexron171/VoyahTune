@@ -30,9 +30,6 @@ final class VehicleStateControllers {
         }
     }
 
-    /** Нет данных уличной температуры (так отдаёт CanBusService). */
-    static final int NO_AMBIENT_TEMPERATURE = Integer.MIN_VALUE;
-
     private final Context appContext;
     private final ModeRestoreTriggers restoreTriggers = new ModeRestoreTriggers();
     private final ApolloDriveRestoreController apolloDriveRestoreController;
@@ -45,8 +42,7 @@ final class VehicleStateControllers {
     private final DoorsStateController doorsStateController;
     private final ModeFeedbackController modeFeedbackController;
 
-    /** Последняя уличная температура (°C) или {@link #NO_AMBIENT_TEMPERATURE}. */
-    private volatile int latestAmbientTemperature = NO_AMBIENT_TEMPERATURE;
+    private final TemperatureSignal ambientTemperature;
 
     /** Последнее значение stable-id 545 (DRIVING_MODE_SET) или -1, если ещё не приходило. */
     private volatile int latestDriveModeValue = -1;
@@ -67,6 +63,7 @@ final class VehicleStateControllers {
         gearStateController = new GearStateController(stateHandler);
         driverDoorStateController = new DriverDoorStateController(stateHandler);
         doorsStateController = new DoorsStateController(stateHandler);
+        ambientTemperature = new TemperatureSignal(stateHandler, null);
 
         ModeFeedbackController feedback = null;
         try {
@@ -121,9 +118,9 @@ final class VehicleStateControllers {
         return doorsStateController;
     }
 
-    /** Последняя уличная температура (°C) или {@link #NO_AMBIENT_TEMPERATURE}. */
-    int latestAmbientTemperature() {
-        return latestAmbientTemperature;
+    ScenarioEnvironment.Subscription subscribeAmbientTemperature(
+            Handler handler, TemperatureSignal.Listener listener) {
+        return ambientTemperature.subscribe(handler, listener);
     }
 
     /** Последний stable-id 545 (DRIVING_MODE_SET) или -1, если данных ещё нет. */
@@ -139,7 +136,7 @@ final class VehicleStateControllers {
                 gearStateController.reset();
                 driverDoorStateController.reset();
                 doorsStateController.reset();
-                latestAmbientTemperature = NO_AMBIENT_TEMPERATURE;
+                ambientTemperature.accept(null, true);
                 latestDriveModeValue = -1;
                 canBusEventHub.requestDriverDoorSeed();
                 requestGearSnapshot();
@@ -149,7 +146,7 @@ final class VehicleStateControllers {
                 gearStateController.reset();
                 driverDoorStateController.reset();
                 doorsStateController.reset();
-                latestAmbientTemperature = NO_AMBIENT_TEMPERATURE;
+                ambientTemperature.accept(null, true);
                 latestDriveModeValue = -1;
                 break;
             case DOOR:
@@ -191,7 +188,9 @@ final class VehicleStateControllers {
                 }
                 break;
             case AMBIENT_TEMPERATURE:
-                latestAmbientTemperature = event.first;
+                ambientTemperature.accept(
+                        TemperatureSnapshot.normalizeAmbientTemperature(event.first),
+                        event.origin != CanBusEvent.Origin.LIVE);
                 break;
             default:
                 break;

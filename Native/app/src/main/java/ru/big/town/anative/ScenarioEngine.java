@@ -6,6 +6,8 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.util.Log;
 
+import ru.big.town.common.ScenarioProtocol;
+
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -49,13 +51,15 @@ final class ScenarioEngine {
     private boolean doorSnapshotSeen;
     private int previousDoorMask;
     private String lastDriveMode;
-    private double lastCabinTemperature = Double.NaN;
+    private TemperatureSnapshot temperatures = TemperatureSnapshot.EMPTY;
+    private TemperatureSnapshot lastCompleteTemperatures = TemperatureSnapshot.EMPTY;
     private int lastSpeedKmh = -1;
     private ScenarioPolicy.LightState lastLight = ScenarioPolicy.LightState.HOLD;
 
     private final ScenarioEnvironment.Subscription gearSubscription;
     private final ScenarioEnvironment.Subscription doorSubscription;
     private final ScenarioEnvironment.Subscription cabinTemperatureSubscription;
+    private final ScenarioEnvironment.Subscription ambientTemperatureSubscription;
     private final ScenarioEnvironment.Subscription driveModeSubscription;
     private final ScenarioEnvironment.Subscription speedSubscription;
 
@@ -73,6 +77,8 @@ final class ScenarioEngine {
         doorSubscription = environment.doors(handler, this::onDoors);
         cabinTemperatureSubscription =
                 environment.cabinTemperature(handler, this::onCabinTemperature);
+        ambientTemperatureSubscription =
+                environment.ambientTemperature(handler, this::onAmbientTemperature);
         driveModeSubscription = environment.driveMode(handler, this::onDriveMode);
         speedSubscription = environment.speed(handler, this::onSpeed);
     }
@@ -85,6 +91,7 @@ final class ScenarioEngine {
         gearSubscription.close();
         doorSubscription.close();
         cabinTemperatureSubscription.close();
+        ambientTemperatureSubscription.close();
         driveModeSubscription.close();
         speedSubscription.close();
         stopLightListening();
@@ -175,17 +182,35 @@ final class ScenarioEngine {
         }
     }
 
-    private void onCabinTemperature(double temperature) {
-        double previous = lastCabinTemperature;
-        lastCabinTemperature = temperature;
-        if (closed || temperature == previous || !Double.isFinite(previous)) return;
+    private void onCabinTemperature(Integer temperature, boolean replay) {
+        onTemperatures(new TemperatureSnapshot(temperature, temperatures.ambientTemperatureCelsius),
+                replay, "температура в салоне");
+    }
+
+    private void onAmbientTemperature(Integer temperature, boolean replay) {
+        onTemperatures(new TemperatureSnapshot(temperatures.cabinTemperatureCelsius, temperature),
+                replay, "уличная температура");
+    }
+
+    private void onTemperatures(TemperatureSnapshot current, boolean replay, String reason) {
+        if (closed) return;
+        TemperatureSnapshot previous = temperatures;
+        TemperatureSnapshot previousComplete = lastCompleteTemperatures;
+        temperatures = current;
+        if (current.hasBothTemperatures()) lastCompleteTemperatures = current;
+        if (replay) return;
         for (ScenarioDefinition scenario : enabledScenarios()) {
+            boolean usesAmbient = ScenarioPolicy.hasCondition(
+                    scenario, ScenarioProtocol.CONDITION_TEMP_OUT);
             if (acceptTriggers(
                     scenario,
-                    trigger ->
-                            ScenarioPolicy.matchesCabinTemperature(
-                                    trigger, previous, temperature))) {
-                evaluateAndRun(scenario, "температура в салоне " + temperature + " °C");
+                    trigger -> usesAmbient
+                            ? ScenarioPolicy.matchesTemperaturePair(
+                                    scenario, trigger, previousComplete, current)
+                            : ScenarioPolicy.matchesCabinTemperature(
+                                    trigger, previous.cabinTemperatureCelsius,
+                                    current.cabinTemperatureCelsius))) {
+                evaluateAndRun(scenario, reason);
             }
         }
     }
@@ -260,9 +285,10 @@ final class ScenarioEngine {
             start(scenario, reason, test);
             return;
         }
+        TemperatureSnapshot eventTemperatures = temperatures;
         conditionExecutor.execute(
                 () -> {
-                    ScenarioPolicy.Snapshot snapshot = environment.snapshot(scenario);
+                    ScenarioPolicy.Snapshot snapshot = environment.snapshot(scenario, eventTemperatures);
                     String failure = ScenarioPolicy.firstFailingCondition(scenario, snapshot);
                     handler.post(
                             () -> {

@@ -89,7 +89,7 @@ public class ScenarioSpeedPolicyTest {
     }
 
     private static ScenarioPolicy.Snapshot snapshot(int speedKmh) {
-        return new ScenarioPolicy.Snapshot(-1, ScenarioPolicy.Snapshot.UNKNOWN,
-                -1, null, 0, 1, -1, Double.NaN, speedKmh);
+        return new ScenarioPolicy.Snapshot(-1, TemperatureSnapshot.EMPTY,
+                -1, null, 0, 1, -1, speedKmh);
     }
 }

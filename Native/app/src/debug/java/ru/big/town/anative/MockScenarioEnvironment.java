@@ -9,7 +9,6 @@ import ru.big.town.common.ScenarioProtocol;
 import java.util.Collections;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
-import java.util.function.DoubleConsumer;
 import java.util.function.IntConsumer;
 
 /** Uses real event controllers and OEM command encoding against the simulated car. */
@@ -20,6 +19,8 @@ final class MockScenarioEnvironment implements ScenarioEnvironment {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final GearStateController gears = new GearStateController(main);
     private final DoorsStateController doors = new DoorsStateController(main);
+    private final TemperatureSignal cabinTemperature = new TemperatureSignal(main, null);
+    private final TemperatureSignal ambientTemperature;
     private final CopyOnWriteArrayList<IntConsumer> lightListeners = new CopyOnWriteArrayList<>();
     private final CopyOnWriteArrayList<Consumer<String>> driveListeners = new CopyOnWriteArrayList<>();
     private final VehiclePort.Subscription subscription;
@@ -27,14 +28,13 @@ final class MockScenarioEnvironment implements ScenarioEnvironment {
     private int temperature = 12;
     private int minutes = 600;
     private int day = 1;
-    private final CopyOnWriteArrayList<DoubleConsumer> cabinListeners = new CopyOnWriteArrayList<>();
     private final CopyOnWriteArrayList<IntConsumer> speedListeners = new CopyOnWriteArrayList<>();
-    private volatile double cabinTemperature = Double.NaN;
     private String drive = "COMFORT";
 
     MockScenarioEnvironment(SetModesService service, MockVehicle vehicle, Consumer<Bundle> trace) {
         this.vehicle = vehicle;
         this.trace = trace;
+        ambientTemperature = new TemperatureSignal(main, vehicle.connected ? temperature : null);
         actions = new ScenarioActionExecutor(service);
         subscription =
                 vehicle.subscribe(
@@ -45,6 +45,8 @@ final class MockScenarioEnvironment implements ScenarioEnvironment {
                             if (event.kind == CanBusEvent.Kind.CONNECTION) {
                                 gears.accept(vehicle.gear, GearStateController.Source.SNAPSHOT);
                                 doors.accept(vehicle.doors);
+                                ambientTemperature.accept(
+                                        TemperatureSnapshot.normalizeAmbientTemperature(temperature), true);
                                 for (Consumer<String> listener : driveListeners) {
                                     listener.accept(drive);
                                 }
@@ -54,6 +56,7 @@ final class MockScenarioEnvironment implements ScenarioEnvironment {
                             } else if (event.kind == CanBusEvent.Kind.CONNECTION_LOST) {
                                 gears.reset();
                                 doors.reset();
+                                ambientTemperature.accept(null, true);
                                 for (Consumer<String> listener : driveListeners) {
                                     listener.accept(null);
                                 }
@@ -95,10 +98,13 @@ final class MockScenarioEnvironment implements ScenarioEnvironment {
     }
 
     @Override
-    public Subscription cabinTemperature(Handler handler, DoubleConsumer listener) {
-        DoubleConsumer delivery = value -> handler.post(() -> listener.accept(value));
-        cabinListeners.add(delivery);
-        return () -> cabinListeners.remove(delivery);
+    public Subscription cabinTemperature(Handler handler, TemperatureSignal.Listener listener) {
+        return cabinTemperature.subscribe(handler, listener);
+    }
+
+    @Override
+    public Subscription ambientTemperature(Handler handler, TemperatureSignal.Listener listener) {
+        return ambientTemperature.subscribe(handler, listener);
     }
 
     @Override
@@ -127,11 +133,14 @@ final class MockScenarioEnvironment implements ScenarioEnvironment {
             }
         }
         temperature = data.getInt("temperature", temperature);
+        if (data.containsKey("temperature")) {
+            ambientTemperature.accept(vehicle.connected
+                    ? TemperatureSnapshot.normalizeAmbientTemperature(temperature) : null, false);
+        }
         if (data.containsKey("cabinTemperature")) {
             double value = data.getDouble("cabinTemperature", Double.NaN);
             if (Double.isFinite(value)) {
-                cabinTemperature = value;
-                for (DoubleConsumer listener : cabinListeners) listener.accept(value);
+                cabinTemperature.accept(TemperatureSnapshot.roundCabinTemperature(value), false);
             }
         }
         minutes = data.getInt("minutes", minutes);
@@ -150,7 +159,8 @@ final class MockScenarioEnvironment implements ScenarioEnvironment {
     }
 
     @Override
-    public ScenarioPolicy.Snapshot snapshot(ScenarioDefinition scenario) {
+    public ScenarioPolicy.Snapshot snapshot(
+            ScenarioDefinition scenario, TemperatureSnapshot temperatures) {
         Integer soc = null;
         if (ScenarioPolicy.hasCondition(scenario, ScenarioProtocol.CONDITION_SOC)) {
             OemVehicleStateTransport.StateKey key =
@@ -163,13 +173,12 @@ final class MockScenarioEnvironment implements ScenarioEnvironment {
         event("scenarioSnapshot", scenario.id, soc == null ? -1 : soc);
         return new ScenarioPolicy.Snapshot(
                 vehicle.connected ? light : -1,
-                vehicle.connected ? temperature : ScenarioPolicy.Snapshot.UNKNOWN,
+                temperatures,
                 soc == null ? -1 : soc,
                 vehicle.connected ? drive : null,
                 minutes,
                 day,
                 vehicle.connected ? gears.currentGear() : -1,
-                cabinTemperature,
                 vehicle.connected ? vehicle.speed : -1);
     }
 
@@ -208,7 +217,8 @@ final class MockScenarioEnvironment implements ScenarioEnvironment {
         subscription.close();
         lightListeners.clear();
         driveListeners.clear();
-        cabinListeners.clear();
+        cabinTemperature.clearListeners();
+        ambientTemperature.clearListeners();
         speedListeners.clear();
     }
 }

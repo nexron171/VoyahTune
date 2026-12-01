@@ -6,14 +6,10 @@ import ru.big.town.common.ScenarioProtocol;
 final class ScenarioPolicy {
     /** Снимок состояния автомобиля для проверки условий. */
     static final class Snapshot {
-        /** Нет данных. */
-        static final int UNKNOWN = Integer.MIN_VALUE;
-
         final int gearValue;
         final int speedKmh;
         final int lightLevel; // 0..7 или -1
-        final double cabinTemperature;
-        final int ambientTemp; // °C или UNKNOWN
+        final TemperatureSnapshot temperatures;
         final int socPercent; // 0..100 или -1
         final String driveMode; // ECO/COMFORT/SPORT/OUTING/INDIVIDUAL/SNOW или null
         final int minutesOfDay; // 0..1439
@@ -21,7 +17,7 @@ final class ScenarioPolicy {
 
         Snapshot(
                 int lightLevel,
-                int ambientTemp,
+                TemperatureSnapshot temperatures,
                 int socPercent,
                 String driveMode,
                 int minutesOfDay,
@@ -29,51 +25,28 @@ final class ScenarioPolicy {
                 int gearValue) {
             this(
                     lightLevel,
-                    ambientTemp,
+                    temperatures,
                     socPercent,
                     driveMode,
                     minutesOfDay,
                     dayOfWeek,
                     gearValue,
-                    Double.NaN);
-        }
-
-        Snapshot(
-                int lightLevel,
-                int ambientTemp,
-                int socPercent,
-                String driveMode,
-                int minutesOfDay,
-                int dayOfWeek,
-                int gearValue,
-                double cabinTemperature) {
-            this(
-                    lightLevel,
-                    ambientTemp,
-                    socPercent,
-                    driveMode,
-                    minutesOfDay,
-                    dayOfWeek,
-                    gearValue,
-                    cabinTemperature,
                     -1);
         }
 
         Snapshot(
                 int lightLevel,
-                int ambientTemp,
+                TemperatureSnapshot temperatures,
                 int socPercent,
                 String driveMode,
                 int minutesOfDay,
                 int dayOfWeek,
                 int gearValue,
-                double cabinTemperature,
                 int speedKmh) {
             this.speedKmh = speedKmh;
-            this.cabinTemperature = cabinTemperature;
+            this.temperatures = temperatures;
             this.gearValue = gearValue;
             this.lightLevel = lightLevel;
-            this.ambientTemp = ambientTemp;
             this.socPercent = socPercent;
             this.driveMode = driveMode;
             this.minutesOfDay = minutesOfDay;
@@ -118,13 +91,47 @@ final class ScenarioPolicy {
     }
 
     static boolean matchesCabinTemperature(
-            ScenarioDefinition.Trigger trigger, double previous, double current) {
+            ScenarioDefinition.Trigger trigger, Integer previous, Integer current) {
+        return previous != null
+                && matchesCabinThreshold(trigger, current)
+                && !matchesCabinThreshold(trigger, previous);
+    }
+
+    static boolean matchesTemperaturePair(
+            ScenarioDefinition scenario, ScenarioDefinition.Trigger trigger,
+            TemperatureSnapshot previous, TemperatureSnapshot current) {
+        return matchesTemperatureRequirements(scenario, trigger, current)
+                && !matchesTemperatureRequirements(scenario, trigger, previous);
+    }
+
+    private static boolean matchesTemperatureRequirements(
+            ScenarioDefinition scenario, ScenarioDefinition.Trigger trigger,
+            TemperatureSnapshot temperatures) {
+        if (!temperatures.hasBothTemperatures()
+                || !matchesCabinThreshold(trigger, temperatures.cabinTemperatureCelsius)) return false;
+        for (ScenarioDefinition.Condition condition : scenario.conditions) {
+            if (ScenarioProtocol.CONDITION_TEMP_IN.equals(condition.type)
+                    && !matchesTemperatureCondition(condition, temperatures.cabinTemperatureCelsius)) {
+                return false;
+            }
+            if (ScenarioProtocol.CONDITION_TEMP_OUT.equals(condition.type)
+                    && !matchesTemperatureCondition(condition, temperatures.ambientTemperatureCelsius)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean matchesCabinThreshold(ScenarioDefinition.Trigger trigger, Integer value) {
         return ScenarioProtocol.TRIGGER_TEMP_IN.equals(trigger.type)
                 && trigger.threshold != null
-                && Double.isFinite(previous)
-                && Double.isFinite(current)
-                && !ScenarioProtocol.compare(previous, trigger.edge, trigger.threshold)
-                && ScenarioProtocol.compare(current, trigger.edge, trigger.threshold);
+                && value != null
+                && ScenarioProtocol.compare(value, trigger.edge, trigger.threshold);
+    }
+
+    private static boolean matchesTemperatureCondition(
+            ScenarioDefinition.Condition condition, Integer value) {
+        return value != null && ScenarioProtocol.compare(value, condition.op, condition.value);
     }
 
     static boolean matchesSpeed(ScenarioDefinition.Trigger trigger, int previous, int current) {
@@ -220,29 +227,12 @@ final class ScenarioPolicy {
                     + ")";
         }
         if (ScenarioProtocol.CONDITION_TEMP_IN.equals(condition.type)) {
-            return "температура в салоне (нужно "
-                    + symbol(condition.op)
-                    + " "
-                    + condition.value
-                    + " °C, "
-                    + (Double.isFinite(snapshot.cabinTemperature)
-                            ? "сейчас "
-                                    + ru.big.town.common.CabinTemperatureProtocol.format(
-                                            snapshot.cabinTemperature)
-                                    + " °C"
-                            : "данных нет")
-                    + ")";
+            return describeTemperatureFailure(
+                    "температура в салоне", condition, snapshot.temperatures.cabinTemperatureCelsius);
         }
         if (ScenarioProtocol.CONDITION_TEMP_OUT.equals(condition.type)) {
-            return "уличная температура (нужно "
-                    + symbol(condition.op)
-                    + " "
-                    + condition.value
-                    + " °C, "
-                    + (snapshot.ambientTemp == Snapshot.UNKNOWN
-                            ? "данных нет"
-                            : "сейчас " + snapshot.ambientTemp + " °C")
-                    + ")";
+            return describeTemperatureFailure(
+                    "уличная температура", condition, snapshot.temperatures.ambientTemperatureCelsius);
         }
         if (ScenarioProtocol.CONDITION_SOC.equals(condition.type)) {
             return "заряд (нужно "
@@ -285,6 +275,12 @@ final class ScenarioPolicy {
         return "=";
     }
 
+    private static String describeTemperatureFailure(
+            String label, ScenarioDefinition.Condition condition, Integer value) {
+        String actual = value == null ? "данных нет" : "сейчас " + value + " °C";
+        return label + " (нужно " + symbol(condition.op) + " " + condition.value + " °C, " + actual + ")";
+    }
+
     private static String clock(int minutesOfDay) {
         if (minutesOfDay < 0) return "—";
         return String.format(
@@ -306,13 +302,10 @@ final class ScenarioPolicy {
                     && ScenarioProtocol.compare(snapshot.lightLevel, condition.op, condition.value);
         }
         if (ScenarioProtocol.CONDITION_TEMP_IN.equals(condition.type)) {
-            return Double.isFinite(snapshot.cabinTemperature)
-                    && ScenarioProtocol.compare(snapshot.cabinTemperature, condition.op, condition.value);
+            return matchesTemperatureCondition(condition, snapshot.temperatures.cabinTemperatureCelsius);
         }
         if (ScenarioProtocol.CONDITION_TEMP_OUT.equals(condition.type)) {
-            return snapshot.ambientTemp != Snapshot.UNKNOWN
-                    && ScenarioProtocol.compare(
-                            snapshot.ambientTemp, condition.op, condition.value);
+            return matchesTemperatureCondition(condition, snapshot.temperatures.ambientTemperatureCelsius);
         }
         if (ScenarioProtocol.CONDITION_SOC.equals(condition.type)) {
             return snapshot.socPercent >= 0

@@ -8,7 +8,6 @@ import java.util.Calendar;
 import java.util.Collections;
 import java.util.Map;
 import java.util.function.Consumer;
-import java.util.function.DoubleConsumer;
 import java.util.function.IntConsumer;
 
 /** Event, snapshot and action boundaries shared by the scenario engine and emulator. */
@@ -23,13 +22,15 @@ interface ScenarioEnvironment {
 
     Subscription driveMode(Handler handler, Consumer<String> listener);
 
-    Subscription cabinTemperature(Handler handler, DoubleConsumer listener);
+    Subscription cabinTemperature(Handler handler, TemperatureSignal.Listener listener);
+
+    Subscription ambientTemperature(Handler handler, TemperatureSignal.Listener listener);
 
     Subscription speed(Handler handler, IntConsumer listener);
 
     Subscription light(IntConsumer listener);
 
-    ScenarioPolicy.Snapshot snapshot(ScenarioDefinition scenario);
+    ScenarioPolicy.Snapshot snapshot(ScenarioDefinition scenario, TemperatureSnapshot temperatures);
 
     void execute(String action, ScenarioActionExecutor.Completion completion);
 
@@ -99,9 +100,13 @@ interface ScenarioEnvironment {
             }
 
             @Override
-            public Subscription cabinTemperature(Handler handler, DoubleConsumer listener) {
-                return CabinTemperatureController.get(service)
-                        .subscribe(value -> handler.post(() -> listener.accept(value)));
+            public Subscription cabinTemperature(Handler handler, TemperatureSignal.Listener listener) {
+                return CabinTemperatureController.get(service).subscribe(handler, listener);
+            }
+
+            @Override
+            public Subscription ambientTemperature(Handler handler, TemperatureSignal.Listener listener) {
+                return VehicleStateControllers.get(service).subscribeAmbientTemperature(handler, listener);
             }
 
             @Override
@@ -142,7 +147,8 @@ interface ScenarioEnvironment {
             }
 
             @Override
-            public ScenarioPolicy.Snapshot snapshot(ScenarioDefinition scenario) {
+            public ScenarioPolicy.Snapshot snapshot(
+                    ScenarioDefinition scenario, TemperatureSnapshot temperatures) {
                 VehicleStateControllers states = VehicleStateControllers.get(service);
                 String drive = driveMode;
                 Integer soc = null;
@@ -159,26 +165,17 @@ interface ScenarioEnvironment {
                     } catch (RuntimeException ignored) {
                     }
                 }
-                int temperature =
-                        ScenarioPolicy.hasCondition(scenario, ScenarioProtocol.CONDITION_TEMP_OUT)
-                                ? states.latestAmbientTemperature()
-                                : VehicleStateControllers.NO_AMBIENT_TEMPERATURE;
                 Calendar calendar = Calendar.getInstance();
                 return new ScenarioPolicy.Snapshot(
                         ScenarioPolicy.hasCondition(scenario, ScenarioProtocol.CONDITION_LIGHT)
                                 ? LightSensorService.lastKnownLevel()
                                 : -1,
-                        temperature == VehicleStateControllers.NO_AMBIENT_TEMPERATURE
-                                ? ScenarioPolicy.Snapshot.UNKNOWN
-                                : temperature,
+                        temperatures,
                         soc == null ? -1 : soc,
                         drive,
                         calendar.get(Calendar.HOUR_OF_DAY) * 60 + calendar.get(Calendar.MINUTE),
                         ((calendar.get(Calendar.DAY_OF_WEEK) + 5) % 7) + 1,
                         states.gear().currentGear(),
-                        ScenarioPolicy.hasCondition(scenario, ScenarioProtocol.CONDITION_TEMP_IN)
-                                ? CabinTemperatureController.get(service).temperature()
-                                : Double.NaN,
                         speedKmh);
             }
 

@@ -14,9 +14,6 @@ import android.util.Log;
 
 import ru.big.town.common.CabinTemperatureProtocol;
 
-import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.function.DoubleConsumer;
-
 /** One last-known cabin observation shared by scenarios and both dashboards. */
 final class CabinTemperatureController {
     private static CabinTemperatureController instance;
@@ -27,15 +24,16 @@ final class CabinTemperatureController {
     private final CabinTemperatureReading reading = new CabinTemperatureReading();
     private final WidgetClients clients = new WidgetClients();
     private final CanBusEventHub.Subscription connection;
-    private final CopyOnWriteArrayList<DoubleConsumer> listeners = new CopyOnWriteArrayList<>();
+    private final TemperatureSignal temperatureSignal;
     private boolean closed;
     private boolean requesting;
+    private boolean hasOemObservation;
     private final BroadcastReceiver updates =
             new BroadcastReceiver() {
                 @Override
                 public void onReceive(Context ignored, Intent intent) {
                     if (CabinTemperatureProtocol.UPDATE.equals(intent.getAction()))
-                        accept(intent.getExtras());
+                        accept(intent.getExtras(), false);
                 }
             };
 
@@ -48,6 +46,8 @@ final class CabinTemperatureController {
         this.context = context.getApplicationContext();
         preferences = this.context.getSharedPreferences("NativePrefs", Context.MODE_PRIVATE);
         reading.accept(preferences.getInt(SAVED_RAW, -1), 0, SystemClock.elapsedRealtime());
+        temperatureSignal = new TemperatureSignal(
+                handler, TemperatureSnapshot.roundCabinTemperature(reading.value()));
         IntentFilter filter = new IntentFilter(CabinTemperatureProtocol.UPDATE);
         if (Build.VERSION.SDK_INT >= 33) {
             this.context.registerReceiver(
@@ -72,16 +72,11 @@ final class CabinTemperatureController {
         handler.post(this::requestLatest);
     }
 
-    double temperature() {
-        return reading.value();
+    ScenarioEnvironment.Subscription subscribe(Handler handler, TemperatureSignal.Listener listener) {
+        return temperatureSignal.subscribe(handler, listener);
     }
 
-    ScenarioEnvironment.Subscription subscribe(DoubleConsumer listener) {
-        listeners.add(listener);
-        return () -> listeners.remove(listener);
-    }
-
-    private void accept(Bundle values) {
+    private void accept(Bundle values, boolean fromCache) {
         if (closed || values == null) return;
         int raw = values.getInt(CabinTemperatureProtocol.RAW, -1);
         boolean accepted =
@@ -93,8 +88,10 @@ final class CabinTemperatureController {
             if (preferences.getInt(SAVED_RAW, -1) != raw) {
                 preferences.edit().putInt(SAVED_RAW, raw).apply();
             }
-            double temperature = reading.value();
-            for (DoubleConsumer listener : listeners) listener.accept(temperature);
+            boolean initialReplay = fromCache && !hasOemObservation;
+            hasOemObservation = true;
+            temperatureSignal.accept(
+                    TemperatureSnapshot.roundCabinTemperature(reading.value()), initialReplay);
         }
         publish();
     }
@@ -111,7 +108,7 @@ final class CabinTemperatureController {
                         @Override
                         public void onReceive(Context ignored, Intent intent) {
                             requesting = false;
-                            accept(getResultExtras(false));
+                            accept(getResultExtras(false), true);
                         }
                     },
                     handler,
@@ -157,7 +154,7 @@ final class CabinTemperatureController {
         connection.close();
         context.unregisterReceiver(updates);
         clients.clear();
-        listeners.clear();
+        temperatureSignal.clearListeners();
         synchronized (CabinTemperatureController.class) {
             if (instance == this) instance = null;
         }

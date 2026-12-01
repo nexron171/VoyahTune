@@ -20,7 +20,6 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
-import java.util.function.DoubleConsumer;
 import java.util.function.IntConsumer;
 
 @RunWith(AndroidJUnit4.class)
@@ -99,7 +98,12 @@ public class WallpaperScenarioIntegrationTest {
         }
 
         @Override
-        public Subscription cabinTemperature(Handler handler, DoubleConsumer listener) {
+        public Subscription cabinTemperature(Handler handler, TemperatureSignal.Listener listener) {
+            return () -> {};
+        }
+
+        @Override
+        public Subscription ambientTemperature(Handler handler, TemperatureSignal.Listener listener) {
             return () -> {};
         }
 
@@ -114,9 +118,9 @@ public class WallpaperScenarioIntegrationTest {
         }
 
         @Override
-        public ScenarioPolicy.Snapshot snapshot(ScenarioDefinition scenario) {
-            return new ScenarioPolicy.Snapshot(-1, ScenarioPolicy.Snapshot.UNKNOWN,
-                    -1, null, 0, 1, -1);
+        public ScenarioPolicy.Snapshot snapshot(
+                ScenarioDefinition scenario, TemperatureSnapshot temperatures) {
+            return new ScenarioPolicy.Snapshot(-1, temperatures, -1, null, 0, 1, -1);
         }
 
         @Override

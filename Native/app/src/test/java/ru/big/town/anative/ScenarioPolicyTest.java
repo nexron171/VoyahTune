@@ -22,15 +22,15 @@ public class ScenarioPolicyTest {
         ScenarioDefinition.Trigger cold = new ScenarioDefinition.Trigger("tempIn", "-5", ScenarioProtocol.OP_LE);
         ScenarioDefinition.Trigger exact = new ScenarioDefinition.Trigger("tempIn", "20", ScenarioProtocol.OP_EQ);
 
-        assertFalse(ScenarioPolicy.matchesCabinTemperature(warm, Double.NaN, 21));
-        assertFalse(ScenarioPolicy.matchesCabinTemperature(warm, 19.5, Double.NaN));
-        assertTrue(ScenarioPolicy.matchesCabinTemperature(warm, 19.5, 20));
-        assertFalse(ScenarioPolicy.matchesCabinTemperature(warm, 20, 20.5));
-        assertTrue(ScenarioPolicy.matchesCabinTemperature(cold, -4.5, -5.5));
-        assertFalse(ScenarioPolicy.matchesCabinTemperature(cold, -5.5, -4.5));
-        assertTrue(ScenarioPolicy.matchesCabinTemperature(exact, 20.5, 20));
+        assertFalse(ScenarioPolicy.matchesCabinTemperature(warm, null, 21));
+        assertFalse(ScenarioPolicy.matchesCabinTemperature(warm, 19, null));
+        assertTrue(ScenarioPolicy.matchesCabinTemperature(warm, 19, 20));
+        assertFalse(ScenarioPolicy.matchesCabinTemperature(warm, 20, 21));
+        assertTrue(ScenarioPolicy.matchesCabinTemperature(cold, -4, -5));
+        assertFalse(ScenarioPolicy.matchesCabinTemperature(cold, -5, -4));
+        assertTrue(ScenarioPolicy.matchesCabinTemperature(exact, 21, 20));
         assertFalse(ScenarioPolicy.matchesCabinTemperature(exact, 20, 20));
-        assertFalse(ScenarioPolicy.matchesCabinTemperature(exact, 19.5, 20.5));
+        assertFalse(ScenarioPolicy.matchesCabinTemperature(exact, 19, 21));
     }
 
     @Test
@@ -51,7 +51,7 @@ public class ScenarioPolicyTest {
     }
 
     @Test
-    public void cabinConditionUsesLastKnownHalfDegreesAndRejectsMissingValue() {
+    public void cabinConditionUsesLastKnownWholeDegreesAndRejectsMissingValue() {
         for (String operator :
                 new String[] {
                     ScenarioProtocol.OP_LE, ScenarioProtocol.OP_GE, ScenarioProtocol.OP_EQ
@@ -63,21 +63,21 @@ public class ScenarioPolicyTest {
                     scenario(Collections.emptyList(), Collections.singletonList(condition));
             assertTrue(
                     ScenarioPolicy.conditionsMet(
-                            definition, new ScenarioPolicy.Snapshot(0, 0, 0, null, 0, 1, -1, 20)));
+                            definition, temperatureSnapshot(19.5)));
             assertFalse(
                     ScenarioPolicy.conditionsMet(
                             definition,
-                            new ScenarioPolicy.Snapshot(0, 0, 0, null, 0, 1, -1, Double.NaN)));
+                            temperatureSnapshot(Double.NaN)));
             assertEquals(
                     ScenarioProtocol.OP_GE.equals(operator),
                     ScenarioPolicy.conditionsMet(
                             definition,
-                            new ScenarioPolicy.Snapshot(0, 0, 0, null, 0, 1, -1, 20.5)));
+                            temperatureSnapshot(20.5)));
             assertEquals(
                     ScenarioProtocol.OP_LE.equals(operator),
                     ScenarioPolicy.conditionsMet(
                             definition,
-                            new ScenarioPolicy.Snapshot(0, 0, 0, null, 0, 1, -1, 19.5)));
+                            temperatureSnapshot(19)));
         }
     }
 
@@ -114,8 +114,15 @@ public class ScenarioPolicyTest {
     }
 
     private static ScenarioPolicy.Snapshot snapshot(
-            int light, int temp, int soc, String driveMode, int minutes, int day) {
-        return new ScenarioPolicy.Snapshot(light, temp, soc, driveMode, minutes, day, -1);
+            int light, Integer temp, int soc, String driveMode, int minutes, int day) {
+        return new ScenarioPolicy.Snapshot(
+                light, new TemperatureSnapshot(null, temp), soc, driveMode, minutes, day, -1);
+    }
+
+    private static ScenarioPolicy.Snapshot temperatureSnapshot(double cabinTemperature) {
+        return new ScenarioPolicy.Snapshot(
+                0, new TemperatureSnapshot(TemperatureSnapshot.roundCabinTemperature(cabinTemperature), null),
+                0, null, 0, 1, -1);
     }
 
     @Test
@@ -136,7 +143,7 @@ public class ScenarioPolicyTest {
                                             "")));
             for (int actual = -1; actual <= 4; actual++) {
                 ScenarioPolicy.Snapshot state =
-                        new ScenarioPolicy.Snapshot(0, 20, 50, "COMFORT", 600, 1, actual);
+                        new ScenarioPolicy.Snapshot(0, TemperatureSnapshot.EMPTY, 50, "COMFORT", 600, 1, actual);
                 assertEquals(expected == actual, ScenarioPolicy.conditionsMet(definition, state));
                 if (actual == -1) {
                     assertTrue(
@@ -265,7 +272,7 @@ public class ScenarioPolicyTest {
         assertTrue(ScenarioPolicy.conditionsMet(scenario, snapshot(1, -5, 50, null, 0, 1)));
         assertFalse(
                 ScenarioPolicy.conditionsMet(
-                        scenario, snapshot(1, ScenarioPolicy.Snapshot.UNKNOWN, 50, null, 0, 1)));
+                        scenario, snapshot(1, null, 50, null, 0, 1)));
     }
 
     @Test
@@ -346,7 +353,7 @@ public class ScenarioPolicyTest {
                 "неизвестная температура без числа",
                 ScenarioPolicy.firstFailingCondition(
                                 temperature,
-                                snapshot(1, ScenarioPolicy.Snapshot.UNKNOWN, 50, null, 0, 1))
+                                snapshot(1, null, 50, null, 0, 1))
                         .contains("данных нет"));
     }
 
