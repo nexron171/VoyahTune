@@ -6,6 +6,7 @@ use crate::{
 use release_core::{
     payload::{self, Payload},
     runtime_maintenance::{Operation as RuntimeOperation, RuntimeMaintenance, Step as RuntimeStep},
+    runtime_readiness::{wait_for_startup, PROCESS_PROBE, STARTUP_TIMEOUT},
 };
 use std::{
     fs,
@@ -585,6 +586,11 @@ fn apply_with_signature_reset(shared: &Shared, allow_native_reset: bool) -> io::
                             s.phase = "reboot-pending".into();
                             s.step = "Перезагрузка ГУ".into();
                             s.apply_boot = device::boot();
+                            let mut applied = claims.clone();
+                            if !p.manifest.release_version.is_empty() {
+                                applied.version.clone_from(&p.manifest.release_version);
+                            }
+                            s.applied_release = Some(applied);
                         })?;
                         crate::log(
                             root(),
@@ -643,54 +649,36 @@ fn validate_after_reboot(shared: &Shared) -> io::Result<()> {
         }
         thread::sleep(Duration::from_secs(3));
     }
-    {
-        let (payload, claims) = postboot_check::run(|| {
-            repair_native_data()?;
-            command(
-                "/system/bin/sh",
-                &["-c", release_core::native_package::VERIFY],
-                30,
-            )?;
-            application_data::transfer("restore", payload::NATIVE)?;
-            command(
-                "/system/bin/sh",
-                &[
-                    "-c",
-                    include_str!("../../../Packaging/installer/common/start-restored-runtime.sh"),
-                ],
-                60,
-            )?;
-            command(
-                "/system/bin/am",
-                &[
-                    "broadcast",
-                    "-a",
-                    "com.qinggan.intent.QINGGAN_BOOT_COMPLETE",
-                    "--include-stopped-packages",
-                    "-n",
-                    "ru.big.town.anative/.SetModesReceiverStatic",
-                ],
-                30,
-            )?;
-            let (payload, claims) = workflow::verified(shared)?;
-            command(
-                "/data/local/bin/voyahtune-new/voyahtune-loader",
-                &["--check"],
-                60,
-            )?;
-            Ok((payload, claims))
-        })?;
-        {
-            postboot_check::hooks(&device::boot(), || {
-                command(
-                    "/data/local/bin/voyahtune-new/voyahtune-loader",
-                    &["--check-hooks"],
-                    10,
+    postboot_check::run(|| {
+        repair_native_data()?;
+        application_data::transfer("restore", payload::NATIVE)?;
+        command(
+            "/system/bin/sh",
+            &[
+                "-c",
+                include_str!("../../../Packaging/installer/common/start-restored-runtime.sh"),
+            ],
+            60,
+        )?;
+        let start = format!("request_native_start=1\n{PROCESS_PROBE}");
+        command("/system/bin/sh", &["-c", &start], 30)?;
+        Ok(())
+    })?;
+    wait_for_startup(
+        Instant::now() + STARTUP_TIMEOUT,
+        |timeout| {
+            command("/system/bin/sh", &["-c", PROCESS_PROBE], timeout.as_secs()).map_err(|error| {
+                release_core::Error::new(
+                    "HEALTH_PENDING",
+                    "Не удалось получить состояние процессов",
                 )
-            })?;
-        }
-        return finish_installation(shared, &payload, &claims);
-    }
+                .detail(error)
+            })
+        },
+        |message| workflow::phase(shared, "validating", message).map_err(release_core::Error::from),
+    )
+    .map_err(error)?;
+    finish_installation(shared)
 }
 
 fn repair_native_data() -> io::Result<()> {
@@ -705,23 +693,22 @@ fn repair_native_data() -> io::Result<()> {
     .map(|_| ())
 }
 
-fn finish_installation(
-    shared: &Shared,
-    p: &Payload,
-    claims: &release_core::ota::Claims,
-) -> io::Result<()> {
+fn finish_installation(shared: &Shared) -> io::Result<()> {
+    let release = shared
+        .lock()
+        .unwrap()
+        .state
+        .rebooted_release()
+        .ok_or_else(|| invalid("В журнале отсутствует установленный релиз"))?;
     for package in [payload::NATIVE, payload::RESTORE] {
         application_data::transfer("cleanup", package)?;
     }
     workflow::update(shared, |s| {
         s.phase = "committed".into();
-        s.step = { "Обновление установлено" }.into();
-        s.installed_version = if p.manifest.release_version.is_empty() {
-            claims.version.clone()
-        } else {
-            p.manifest.release_version.clone()
-        };
-        s.installed_archive_sha256 = claims.archive_sha256.clone();
+        s.step = "Обновление установлено".into();
+        s.installed_version = release.version;
+        s.installed_archive_sha256 = release.archive_sha256;
+        s.applied_release = None;
         s.selected = None;
         s.error = None;
         s.notice = Some("success".into());

@@ -1,13 +1,11 @@
 use super::*;
 
-pub(super) const PROBE: &str = include_str!("native_data_probe.sh");
 const REPAIR: &str =
     include_str!("../../../../../Packaging/installer/common/repair-native-data.sh");
 
 impl Engine {
-    pub(super) fn prepare_od_native_data(&self, deadline: Instant) -> Result<()> {
+    pub(super) fn prepare_native_data(&self) -> Result<()> {
         self.wait_boot(true)?;
-        self.readiness_progress("Проверяем каталог DE Native", deadline)?;
         self.postflight_shell(REPAIR).map_err(|error| {
             Error::new(
                 "NATIVE_DATA_REPAIR_FAILED",

@@ -220,7 +220,7 @@ fn operation_steps(action: Action, options: InstallOptions, restore_turn_sound: 
         steps.extend([
             ("navigation-fonts", "Шрифты навигации приборки"),
             ("reboot", "Перезагрузка автомобиля"),
-            ("verify", "Проверка Native и готовности OTA"),
+            ("verify", "Проверка запуска Native и RestoreMode"),
         ]);
     }
     steps

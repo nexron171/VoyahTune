@@ -33,8 +33,22 @@ pub struct State {
     pub last_auto_boot: String,
     pub last_auto_uptime: u64,
     pub apply_boot: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub applied_release: Option<release_core::ota::Claims>,
 }
 impl State {
+    pub fn rebooted_release(&self) -> Option<release_core::ota::Claims> {
+        self.applied_release.clone().or_else(|| {
+            // Journals written by earlier daemons retain the selected catalog entry.
+            let release = self.selected.as_ref()?;
+            Some(release_core::ota::Claims {
+                version: release.version.clone(),
+                archive_sha256: release.payload.sha256.clone(),
+                archive_size: release.payload.size,
+            })
+        })
+    }
+
     pub fn clear_catalog(&mut self) {
         self.catalog_versions = None;
         self.selected = None;
@@ -159,6 +173,7 @@ impl State {
             last_auto_boot: String::new(),
             last_auto_uptime: 0,
             apply_boot: String::new(),
+            applied_release: None,
         }
     }
 }
@@ -256,6 +271,26 @@ mod tests {
         assert!(restored.same_version);
         assert!(restored.notice.is_none());
     }
+    #[test]
+    fn rebooted_release_uses_applied_version_and_recovers_old_journals() {
+        let mut state = preparing();
+        let catalog_version = state.selected.as_ref().unwrap().version.clone();
+        let mut applied = state.rebooted_release().unwrap();
+        assert_eq!(applied.version, catalog_version);
+        applied.version = "4.9.0-beta".into();
+        state.applied_release = Some(applied);
+        let persisted = serde_json::to_value(&state).unwrap();
+        let restored: State = serde_json::from_value(persisted.clone()).unwrap();
+        assert_eq!(restored.rebooted_release().unwrap().version, "4.9.0-beta");
+        let mut legacy = persisted;
+        legacy.as_object_mut().unwrap().remove("appliedRelease");
+        let restored: State = serde_json::from_value(legacy).unwrap();
+        assert_eq!(
+            restored.rebooted_release().unwrap().version,
+            catalog_version
+        );
+    }
+
     #[test]
     fn finishing_success_returns_to_check_without_forgetting_installed_release() {
         let mut s = preparing();

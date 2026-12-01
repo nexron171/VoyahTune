@@ -354,11 +354,11 @@ export async function command(
         emit(
           "readiness-progress",
           "verify",
-          "Проверяем работу службы обновлений",
+          "Проверяем запуск Native и RestoreMode",
           { deadlineUnixMs },
         );
         await new Promise((resolve) => setTimeout(resolve, 2000));
-        emit("readiness-pending", "verify", "OTA-служба не отвечает", {
+        emit("readiness-pending", "verify", "Ожидаем службу Native SetModesService", {
           deadlineUnixMs,
         });
         await new Promise((resolve) => setTimeout(resolve, 180_000));

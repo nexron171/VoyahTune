@@ -50,42 +50,6 @@ fn postflight_script(script: &str, timeout_seconds: u32) -> String {
         quote(script)
     )
 }
-// PackageManager may retain an older /data/app update with the same versionCode.
-// Never uninstall it (that risks preferences); replace it and verify the active bytes.
-fn active_apk_script(package: &str, expected: &str, repair: Option<&str>) -> String {
-    let repair = repair.filter(|_| package != NATIVE);
-    let system_native = if package == NATIVE {
-        release_core::native_package::VERIFY
-    } else {
-        ""
-    };
-    let repair = repair.map(|path| format!(
-        "source_hash=$(sha256sum {} ) || exit 1\n[ \"${{source_hash%% *}}\" = {expected} ] || exit 1\nresult=$(pm install -r --user 0 {}) || exit 1\nprintf '%s\\n' \"$result\" | grep -qx Success || exit 1\n",
-        quote(path), quote(path)
-    )).unwrap_or_else(|| "exit 1\n".into());
-    format!(
-        r#"{system_native}
-active_matches() {{
-    paths=$(pm path --user 0 {package}) || return 1
-    case "$paths" in package:*) ;; *) return 1 ;; esac
-    active=${{paths#package:}}
-    case "$active" in /*) ;; *) return 1 ;; esac
-    case "$active" in *'
-'*) return 1 ;; esac
-    digest=$(sha256sum "$active") || return 1
-    [ "${{digest%% *}}" = {expected} ]
-}}
-if ! active_matches; then
-    {repair}
-fi
-active_matches || {{ echo 'Активный APK {package} не совпадает с payload'; exit 1; }}
-"#,
-        package = quote(package),
-        expected = quote(expected)
-    )
-}
-// A missing Android service is not evidence of damaged package registration.
-// Include the system_server generation so a restart invalidates both observations.
 
 pub struct Engine {
     pub adb: Adb,
@@ -453,7 +417,7 @@ impl Engine {
             )?;
             self.step(
                 "verify",
-                "Проверка Native и готовности OTA",
+                "Проверка запуска Native и RestoreMode",
                 |e| {
                     return e.maintenance_step(RuntimeStep::Check, |engine| {
                         engine.verify_installation()
@@ -1107,12 +1071,6 @@ impl Engine {
         }
         Ok(VehicleModel::detect(&properties))
     }
-    fn verify_active_apk(&self, package: &str, artifact: &str, repair: Option<&str>) -> Result<()> {
-        let expected = &self.payload.artifact(artifact)?.sha256;
-        self.postflight_shell(&active_apk_script(package, expected, repair))?;
-        Ok(())
-    }
-
     fn restore_original_logcat(&self) -> Result<()> {
         // Saved recovery bundles may contain the old, modified logging script.
         let original = self.operation.dir.join("init.logcat.original.sh");
@@ -1574,119 +1532,6 @@ exit 0
 
         engine.permission_owner().unwrap();
         assert!(directory.path().join("disabled").exists());
-    }
-
-    #[test]
-    fn active_apk_repair_preserves_data_and_rejects_false_success() {
-        // The fake PackageManager intentionally ignores versionName: both APKs have
-        // the same release number, as in the USB regression after an OTA update.
-        for (mode, repair, success, installs) in [
-            ("current", true, true, 0),
-            ("stale", true, true, 1),
-            ("false-success", true, false, 1),
-            ("failure", true, false, 1),
-            ("ambiguous", false, false, 0),
-            ("stale", false, false, 0),
-            ("bad-source", true, false, 0),
-        ] {
-            let dir = tempfile::tempdir().unwrap();
-            let source = dir.path().join("system.apk");
-            let active = dir.path().join("active.apk");
-            let calls = dir.path().join("calls");
-            fs::write(
-                &source,
-                if mode == "bad-source" {
-                    b"wrong"
-                } else {
-                    b"fresh"
-                },
-            )
-            .unwrap();
-            fs::write(
-                &active,
-                if mode == "current" {
-                    b"fresh"
-                } else {
-                    b"older"
-                },
-            )
-            .unwrap();
-            let expected_file = dir.path().join("expected.apk");
-            fs::write(&expected_file, b"fresh").unwrap();
-            let expected = payload::sha256(&expected_file).unwrap();
-            let mock = r#"
-sha256sum() { shasum -a 256 "$@"; }
-pm() {
-    case "$1" in
-        path)
-            printf 'package:%s\n' "$ACTIVE"
-            [ "$MODE" != ambiguous ] || printf 'package:/another.apk\n'
-            return 0 ;;
-        install)
-            [ "$*" = "install -r --user 0 $SOURCE" ] || exit 91
-            echo install >> "$CALLS"
-            [ "$MODE" != failure ] || return 1
-            [ "$MODE" = false-success ] || cp "$SOURCE" "$ACTIVE"
-            echo Success ;;
-        *) exit 92 ;;
-    esac
-}
-"#;
-            let script = active_apk_script(
-                payload::UPDATER,
-                &expected,
-                if repair {
-                    Some(source.to_str().unwrap())
-                } else {
-                    None
-                },
-            );
-            let out = Command::new("sh")
-                .args(["-c", &format!("{mock}\n{script}")])
-                .env("MODE", mode)
-                .env("SOURCE", &source)
-                .env("ACTIVE", &active)
-                .env("CALLS", &calls)
-                .output()
-                .unwrap();
-            assert_eq!(out.status.success(), success, "{mode}: {:?}", out);
-            assert_eq!(
-                fs::read_to_string(calls)
-                    .unwrap_or_default()
-                    .lines()
-                    .count(),
-                installs,
-                "{mode}"
-            );
-        }
-    }
-
-    #[test]
-    fn native_apk_outside_system_is_rejected_without_installing_an_update() {
-        let directory = tempfile::tempdir().unwrap();
-        let apk = directory.path().join("base.apk");
-        fs::write(&apk, "native").unwrap();
-        let expected = payload::sha256(&apk).unwrap();
-        let script = active_apk_script(NATIVE, &expected, Some(apk.to_str().unwrap()));
-        let mock = r#"
-pm() {
-    case "$1" in
-        path) printf 'package:%s\n' "$ACTIVE" ;;
-        install) echo forbidden > "$INSTALL_MARKER"; echo Success ;;
-    esac
-}
-sha256sum() { shasum -a 256 "$@"; }
-"#;
-        let marker = directory.path().join("installed");
-        let output = Command::new("sh")
-            .args(["-c", &format!("{mock}\n{script}")])
-            .env("ACTIVE", &apk)
-            .env("INSTALL_MARKER", &marker)
-            .output()
-            .unwrap();
-        assert!(!output.status.success());
-        assert!(String::from_utf8_lossy(&output.stderr).contains("Native must run from"));
-        assert!(!marker.exists());
     }
 
     #[test]

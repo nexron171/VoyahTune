@@ -418,7 +418,12 @@ def main():
             return 1
         bootstrap = remote("/system/etc/voyahtune-ota-bootstrap.json")
         version = json.loads(bootstrap.read_text())["version"]
-        print(f"Result: Bundle[{{{key}=true, version={version}}}]")
+        if key == "otaReady":
+            settings_ready = str("ru.big.town.restoremode" in s["packages"]).lower()
+            print(f"Result: Bundle[{{otaReady={settings_ready}, serviceReady=true, "
+                  f"settingsReady={settings_ready}, pid=102, version={version}}}]")
+        else:
+            print(f"Result: Bundle[{{{key}=true, version={version}}}]")
     elif name == "timeout":
         if s.get("postflightTimeout"):
             return 124
@@ -478,6 +483,11 @@ def main():
     elif name in ["restorecon", "mount", "pkill", "ps"]:
         pass
     elif name == "pidof":
+        if args[:1] == ["-s"] and args[1] in ("ru.big.town.anative", "ru.big.town.restoremode"):
+            if args[1] not in s["packages"]:
+                return 1
+            print(102 if args[1] == "ru.big.town.anative" else 103)
+            return 0
         if args[0] == "loaderFrida":
             if (
                 s.get("loader") != "running"
