@@ -120,6 +120,7 @@ public class SetModesService extends Service {
 
     private SuspensionWidgetController suspensionWidget;
     private HeadlightWidgetController headlightWidget;
+    private WiperMaintenanceWidgetController wiperMaintenanceWidget;
     private FuelFlapWidgetController fuelFlapWidget;
     private FuelFlapNotifier fuelFlapNotifier;
     private FragranceWidgetController fragranceWidget;
@@ -201,6 +202,15 @@ public class SetModesService extends Service {
                         headlightWidget = new HeadlightWidgetController(SetModesService.this);
                     }
                     headlightWidget.handle(msg);
+                    break;
+                case ru.big.town.common.WiperMaintenanceProtocol.WATCH:
+                case ru.big.town.common.WiperMaintenanceProtocol.UNWATCH:
+                case ru.big.town.common.WiperMaintenanceProtocol.TOGGLE:
+                    if (wiperMaintenanceWidget == null) {
+                        wiperMaintenanceWidget =
+                                new WiperMaintenanceWidgetController(SetModesService.this);
+                    }
+                    wiperMaintenanceWidget.handle(msg);
                     break;
                 case ru.big.town.common.CarPlayVehicleProtocol.OPEN_PROJECTION:
                     openCarPlayProjection(msg);
@@ -2640,6 +2650,9 @@ public class SetModesService extends Service {
         }
         if (headlightWidget != null) {
             headlightWidget.close();
+        }
+        if (wiperMaintenanceWidget != null) {
+            wiperMaintenanceWidget.close();
         }
         if (energyWidgets != null) energyWidgets.close();
         if (cabinTemperature != null) cabinTemperature.close();

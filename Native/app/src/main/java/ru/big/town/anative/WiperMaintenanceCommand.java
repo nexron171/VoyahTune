@@ -13,14 +13,22 @@ final class WiperMaintenanceCommand {
 
     private WiperMaintenanceCommand() {}
 
+    static int position(Integer observed) {
+        return observed != null
+                        && (observed == WiperMaintenanceProtocol.OFF
+                                || observed == WiperMaintenanceProtocol.ON)
+                ? observed
+                : WiperMaintenanceProtocol.UNKNOWN;
+    }
+
     static ActionResult toggle(
             OemVehicleStateTransport.Session session, Predicate<Boolean> feedbackReady) {
-        Integer observed = session.readVehicleState(KEY);
-        if (observed == null || (observed != 0 && observed != 1)) {
+        int observed = position(session.readVehicleState(KEY));
+        if (observed == WiperMaintenanceProtocol.UNKNOWN) {
             return failure("Положение дворников недоступно");
         }
 
-        boolean active = observed == 1;
+        boolean active = observed == WiperMaintenanceProtocol.ON;
         if (!feedbackReady.test(active)) {
             return failure("Ожидается переключение дворников");
         }

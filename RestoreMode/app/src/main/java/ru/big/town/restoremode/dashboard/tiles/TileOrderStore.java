@@ -20,6 +20,7 @@ import ru.big.town.restoremode.widgets.energy.VehicleWidgets;
 import ru.big.town.restoremode.widgets.fragrance.FragranceWidgetLayout;
 import ru.big.town.restoremode.widgets.fuel.FuelFlapWidgetLayout;
 import ru.big.town.restoremode.widgets.headlights.HeadlightWidgetLayout;
+import ru.big.town.restoremode.widgets.wipers.WiperMaintenanceWidgetDashboard;
 import ru.big.town.restoremode.widgets.links.LinkShortcutStore;
 import ru.big.town.restoremode.widgets.media.MediaWidgetLayout;
 import ru.big.town.restoremode.widgets.radio.RadioWidgetLayout;
@@ -58,6 +59,7 @@ public class TileOrderStore {
         "cardPedestrian",
         "cardForcedEv",
         "cardSuspensionMaintenance",
+        WiperMaintenanceWidgetDashboard.ID,
         "cardBatteryHeat",
         "suspensionWidget",
         "cardSettings",
@@ -162,6 +164,7 @@ public class TileOrderStore {
             tiles.add(new Tile(Tile.TYPE_WIDGET, "cardPedestrian"));
             tiles.add(new Tile(Tile.TYPE_WIDGET, "cardForcedEv"));
             tiles.add(new Tile(Tile.TYPE_WIDGET, "cardSuspensionMaintenance"));
+            tiles.add(new Tile(Tile.TYPE_WIDGET, WiperMaintenanceWidgetDashboard.ID));
             tiles.add(new Tile(Tile.TYPE_WIDGET, "cardBatteryHeat"));
             tiles.add(new Tile(Tile.TYPE_WIDGET, "suspensionWidget"));
             tiles.add(new Tile(Tile.TYPE_WIDGET, "cardVoiceCommand"));

@@ -113,6 +113,7 @@ import ru.big.town.restoremode.widgets.fragrance.FragranceWidgetLayout;
 import ru.big.town.restoremode.widgets.fuel.FuelFlapWidgetDashboard;
 import ru.big.town.restoremode.widgets.fuel.FuelFlapWidgetLayout;
 import ru.big.town.restoremode.widgets.headlights.HeadlightWidgetDashboard;
+import ru.big.town.restoremode.widgets.wipers.WiperMaintenanceWidgetDashboard;
 import ru.big.town.restoremode.widgets.headlights.HeadlightWidgetLayout;
 import ru.big.town.restoremode.widgets.links.LinkShortcutLauncher;
 import ru.big.town.restoremode.widgets.links.LinkShortcutStore;
@@ -398,6 +399,8 @@ public class DashboardActivity extends AppCompatActivity {
     private final FragranceWidgetDashboard fragranceWidget = new FragranceWidgetDashboard(this);
     private final FuelFlapWidgetDashboard fuelFlapWidget = new FuelFlapWidgetDashboard(this);
     private final HeadlightWidgetDashboard headlightWidget = new HeadlightWidgetDashboard(this);
+    private final WiperMaintenanceWidgetDashboard wiperMaintenanceWidget =
+            new WiperMaintenanceWidgetDashboard(this);
 
     private void watchHeadlightWidget() {
         headlightWidget.watch(
@@ -455,6 +458,9 @@ public class DashboardActivity extends AppCompatActivity {
 
     private void watchSuspension() {
         watchHeadlightWidget();
+        wiperMaintenanceWidget.watch(
+                suspensionScreenResumed
+                        && sharedPreferences.getBoolean(WiperMaintenanceWidgetDashboard.VISIBLE, false));
         recirculationWidget.watch(
                 suspensionScreenResumed
                         && sharedPreferences.getBoolean(RecirculationWidgetLayout.VISIBLE, false));
@@ -1088,6 +1094,7 @@ public class DashboardActivity extends AppCompatActivity {
         fragranceWidget.disconnected();
         fuelFlapWidget.disconnected();
         headlightWidget.disconnected();
+        wiperMaintenanceWidget.disconnected();
         brightnessWidget.disconnected();
         cabinTemperatureWidget.disconnected();
     }
@@ -1953,6 +1960,8 @@ public class DashboardActivity extends AppCompatActivity {
                 return "showPedestrian";
             case "cardSuspensionMaintenance":
                 return "showSuspensionMaintenance";
+            case WiperMaintenanceWidgetDashboard.ID:
+                return WiperMaintenanceWidgetDashboard.VISIBLE;
             case "cardForcedEv":
                 return "showForcedEv";
             case "cardVoiceCommand":
@@ -2240,6 +2249,7 @@ public class DashboardActivity extends AppCompatActivity {
         fragranceWidget.resetView();
         fuelFlapWidget.resetView();
         headlightWidget.resetView();
+        wiperMaintenanceWidget.resetView();
         brightnessWidget.resetView();
         cabinTemperatureWidget.resetView();
         radioWidget.resetView();
@@ -2599,6 +2609,9 @@ public class DashboardActivity extends AppCompatActivity {
                                         R.layout.tile_suspension_maintenance,
                                         splitTilesGrid,
                                         false);
+                        break;
+                    case WiperMaintenanceWidgetDashboard.ID:
+                        widgetView = wiperMaintenanceWidget.create(splitTilesGrid);
                         break;
                     case "cardForcedEv":
                         widgetView = inf.inflate(R.layout.tile_forced_ev, splitTilesGrid, false);
@@ -4762,6 +4775,7 @@ public class DashboardActivity extends AppCompatActivity {
         fragranceWidget.close();
         fuelFlapWidget.close();
         headlightWidget.close();
+        wiperMaintenanceWidget.close();
         brightnessWidget.close();
         cabinTemperatureWidget.close();
         radioWidget.close();

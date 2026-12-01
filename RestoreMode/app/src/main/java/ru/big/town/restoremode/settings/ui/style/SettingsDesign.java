@@ -368,6 +368,7 @@ public final class SettingsDesign {
             "showVoiceCommand",
             "showForcedEv",
             "showSuspensionMaintenance",
+            ru.big.town.restoremode.widgets.wipers.WiperMaintenanceWidgetDashboard.VISIBLE,
             "showLaunchAppsWidget",
             "showSuspensionWidget",
             "showPassengerDashboardTile",

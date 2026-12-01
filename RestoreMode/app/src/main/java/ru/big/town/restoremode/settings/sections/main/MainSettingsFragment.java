@@ -50,6 +50,7 @@ import ru.big.town.restoremode.widgets.energy.EnergyWidgetPreferences;
 import ru.big.town.restoremode.widgets.fragrance.FragranceWidgetLayout;
 import ru.big.town.restoremode.widgets.fuel.FuelFlapWidgetLayout;
 import ru.big.town.restoremode.widgets.headlights.HeadlightWidgetLayout;
+import ru.big.town.restoremode.widgets.wipers.WiperMaintenanceWidgetDashboard;
 import ru.big.town.restoremode.widgets.links.LinkBrowserPicker;
 import ru.big.town.restoremode.widgets.links.LinkShortcutStore;
 import ru.big.town.restoremode.widgets.radio.RadioWidgetLayout;
@@ -228,6 +229,8 @@ public class MainSettingsFragment extends SettingsSectionFragment {
         bindShowSwitch(R.id.switchShowScenariosCard, "showScenariosCard", true);
         bindShowSwitch(R.id.switchShowForcedEv, "showForcedEv", false);
         bindShowSwitch(R.id.switchShowSuspensionMaintenance, "showSuspensionMaintenance", false);
+        bindShowSwitch(
+                R.id.switchShowWiperMaintenance, WiperMaintenanceWidgetDashboard.VISIBLE, false);
         bindShowSwitch(
                 R.id.switchShowLaunchAppsWidget,
                 "showLaunchAppsWidget",
