@@ -196,7 +196,11 @@ public final class ApplyEngine {
                 return;
             }
         }
-        MainActivity.persistSavedMode(context, modeKey, observedMode);
+        if ("energy".equals(modeKey)) {
+            MainActivity.persistEnergyFeedback(context, observedMode);
+        } else {
+            MainActivity.persistSavedMode(context, modeKey, observedMode);
+        }
     }
 
     private ApplyEngine() {}
@@ -345,15 +349,13 @@ public final class ApplyEngine {
         }
     }
 
-    /** Firmware without ACC interception restores on the driver door and the first Drive entry. */
     private static final ThreadLocal<BooleanSupplier> DRIVE_ENTRY_GUARD = new ThreadLocal<>();
 
-    static boolean isDriveEntryRestore() {
+    private static boolean isDriveEntryRestore() {
         return DRIVE_ENTRY_GUARD.get() != null;
     }
 
     static void scheduleDriveEntryApply(BooleanSupplier allowed) {
-        if (!usesAccRestore()) return;
         final long wakeGeneration;
         final long restoreEpoch;
         synchronized (RESTORE_LOCK) {
@@ -637,11 +639,13 @@ public final class ApplyEngine {
         if (!current.getAsBoolean()) return CycleResult.CANCELLED;
         Context ctx = GlobalVars.SAVE_CONTEXT;
         if (ctx == null) return CycleResult.FAILED;
+        boolean accRestore = usesAccRestore();
+        boolean guardAutomaticEnergy = isDriveEntryRestore() && accRestore;
         if (manual) {
             DriveSelectionStore.applyConfigured(ctx);
             if (!current.getAsBoolean()) return CycleResult.CANCELLED;
-        } else if (!usesAccRestore()) {
-            DriveSelectionStore.beginNativeRestore(ctx);
+        } else if (!accRestore) {
+            guardAutomaticEnergy = DriveSelectionStore.beginNativeRestore(ctx);
             if (!current.getAsBoolean()) return CycleResult.CANCELLED;
         }
         // Read once, using the last complete cache immediately if the provider is unavailable.
@@ -653,7 +657,7 @@ public final class ApplyEngine {
         }
         final CanRestorePlan plan =
                 MainActivity.createCanRestorePlan(
-                        manual || !usesAccRestore() || isDriveEntryRestore(), manual);
+                        manual || !accRestore || isDriveEntryRestore(), manual, guardAutomaticEnergy);
         final CanRestorePlan.AttemptResult[] result = {
             CanRestorePlan.AttemptResult.TRANSIENT_FAILURE
         };

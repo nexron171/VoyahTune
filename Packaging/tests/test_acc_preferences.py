@@ -107,9 +107,9 @@ public final class AccPreferencesHarness {
             equal("SREV",manual.getString("configuredEnergy"));
             DriveSelectionPreferences.selectEnergy(p,"FORCE_EV",false);
             equal(true,action(p,"snapshot",null,1).getBoolean("forcedEv"));
-            Bundle pi=DriveSelectionPreferences.hook(p,"snapshot",null,1,false);
-            equal(false,pi.containsKey("smartSaveEnabled"));
-            equal(false,pi.containsKey("hybridEngineHoldEnabled"));
+            Bundle nativeRestore=DriveSelectionPreferences.hook(p,"snapshot",null,1,false);
+            equal(true,nativeRestore.getBoolean("smartSaveEnabled"));
+            equal(true,nativeRestore.getBoolean("hybridEngineHoldEnabled"));
         });
         scenario("explicit energy choices have an independent durable revision",()->{
             Memory p=new Memory();acc(p,2,1);
@@ -121,7 +121,24 @@ public final class AccPreferencesHarness {
             DriveSelectionPreferences.selectEnergy(p,"SREV",true);
             Memory restarted=new Memory(new HashMap<>(p.disk));
             equal(2L,action(restarted,"snapshot",null,1).getLong("energySelectionRevision",-1));
-            equal(false,DriveSelectionPreferences.hook(p,"snapshot",null,1,false).containsKey("energySelectionRevision"));
+            equal(2L,DriveSelectionPreferences.hook(p,"snapshot",null,1,false).getLong("energySelectionRevision",-1));
+        });
+        scenario("Native restore protects temporary energy and retains Drive defaults",()->{
+            Memory p=new Memory();p.disk.put("energy","REV");
+            p.disk.put("hybridEngineHoldEnabled",true);
+            Bundle state=new Bundle();state.putInt("acc",2);
+            Bundle initial=DriveSelectionPreferences.hook(p,"acc",state,1,false);
+            equal(true,initial.getBoolean("applySettingsOnDrive"));
+            equal(false,action(p,"snapshot",null,1).getBoolean("applySettingsOnDrive"));
+            p.disk.put("applySettingsOnDrive",false);
+            equal(false,DriveSelectionPreferences.hook(p,"snapshot",null,1,false).getBoolean("applySettingsOnDrive"));
+            equal(false,DriveSelectionPreferences.selectEnergyFromFeedback(p,"SREV"));
+            equal("REV",action(p,"snapshot",null,1).getString("energy"));
+            p.disk.put("energyRememberLast",false);
+            Bundle tap=new Bundle();tap.putString("energy","SREV");
+            equal(true,DriveSelectionPreferences.hook(p,"takeOverHybridEnergy",tap,1,false).getBoolean("accepted"));
+            equal("SREV",DriveSelectionPreferences.hook(p,"nativeRestore",null,1,false).getString("energy"));
+            equal("REV",DriveSelectionPreferences.hook(p,"acc",state,2,false).getString("energy"));
         });
         scenario("toggling hybrid automation invalidates queued commands without selecting a mode",()->{
             Memory p=new Memory();p.disk.put("energy","REV");Bundle initial=acc(p,2,1);

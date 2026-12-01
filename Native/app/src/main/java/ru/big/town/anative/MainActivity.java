@@ -407,9 +407,7 @@ public class MainActivity extends AppCompatActivity {
                 int playOnDoorColumn =
                         cursor.getColumnIndex(ru.big.town.common.DoorMediaSettings.PLAY_ON_DOOR);
                 boolean playMediaOnDoor =
-                        playOnDoorColumn >= 0
-                                && cursor.getInt(playOnDoorColumn) == 1
-                                && VehiclePlatform.current().isH97XY();
+                        playOnDoorColumn >= 0 && cursor.getInt(playOnDoorColumn) == 1;
                 applyModeSideEffects(context, wiperColdMode, pauseMediaOnDoor, playMediaOnDoor);
                 saveModesCache(context, wiperColdMode, pauseMediaOnDoor, playMediaOnDoor);
                 ApplyEngine.noteLoadedModes(
@@ -621,8 +619,7 @@ public class MainActivity extends AppCompatActivity {
         apolloSpeedWarningEnabled = p.getBoolean("cacheApolloSpeedWarningEnabled", false);
         boolean wiperColdMode = p.getBoolean("cacheWiperColdMode", false);
         boolean pauseMediaOnDoor = p.getBoolean("cachePauseMediaOnDoor", false);
-        boolean playMediaOnDoor =
-                p.getBoolean("cachePlayMediaOnDoor", false) && VehiclePlatform.current().isH97XY();
+        boolean playMediaOnDoor = p.getBoolean("cachePlayMediaOnDoor", false);
         applyModeSideEffects(context, wiperColdMode, pauseMediaOnDoor, playMediaOnDoor);
         ApplyEngine.noteLoadedModes(
                 driveMode,
@@ -767,7 +764,7 @@ public class MainActivity extends AppCompatActivity {
 
     /** Builds one validated pass before the first OEM request is submitted. */
     static CanRestorePlan createCanRestorePlan() {
-        return createCanRestorePlan(true, true);
+        return createCanRestorePlan(true, true, false);
     }
 
     static void appendApolloStockUiRestore(CanRestorePlan.Builder plan, Context context) {
@@ -810,7 +807,8 @@ public class MainActivity extends AppCompatActivity {
                                 .accepted());
     }
 
-    static CanRestorePlan createCanRestorePlan(boolean includeModes, boolean includeApollo) {
+    static CanRestorePlan createCanRestorePlan(
+            boolean includeModes, boolean manual, boolean guardAutomaticEnergy) {
         Log.i(
                 "$$$ MainActivity runCmds $$$",
                 "driveMode: "
@@ -874,7 +872,7 @@ public class MainActivity extends AppCompatActivity {
                 trailingValues, recycleEnabled, recycle, driveMode);
         stableIds.putAll(VehicleRestorePolicy.stableIds());
 
-        if (includeApollo) {
+        if (manual) {
             appendApolloRestore(plan, context);
         }
 
@@ -906,12 +904,13 @@ public class MainActivity extends AppCompatActivity {
                     "OEM vehicle restore snapshot",
                     () -> {
                         boolean accepted =
-                                OemVehicleStateTransport.sendRestoreSequence(
+                                OemVehicleStateTransport.sendModeRestoreSequence(
                                                 context,
                                                 firstState,
                                                 primaryValues,
                                                 trailingValues,
                                                 stableIds,
+                                                guardAutomaticEnergy,
                                                 "drive/energy/fragrance then recuperation")
                                         .accepted();
                         if (!accepted) return CanRestorePlan.OperationResult.TRANSIENT_FAILURE;
@@ -1106,6 +1105,24 @@ public class MainActivity extends AppCompatActivity {
         persistSavedMode(context, modeKey, mode, true);
     }
 
+    static void persistEnergyFeedback(Context context, String mode) {
+        persistEnergySelection(context, "energyFeedback", mode);
+    }
+
+    private static void persistEnergySelection(Context context, String key, String mode) {
+        try {
+            android.content.ContentValues values = new android.content.ContentValues();
+            values.put(key, mode);
+            if (context.getContentResolver().update(MODES_PROVIDER_URI, values, null, null) > 0) {
+                energy = mode;
+                ApplyEngine.noteSavedMode("energy", mode);
+                ApplyEngine.driveSelectionSaved();
+            }
+        } catch (RuntimeException e) {
+            Log.w(MODES_LOG, "Energy selection unavailable", e);
+        }
+    }
+
     private static void persistSavedMode(
             Context context, String modeKey, String mode, boolean explicit) {
         if (context == null || mode == null || mode.isEmpty()) return;
@@ -1115,18 +1132,7 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
         if ("energy".equals(modeKey)) {
-            try {
-                android.content.ContentValues values = new android.content.ContentValues();
-                values.put("energySelection", mode);
-                if (context.getContentResolver().update(MODES_PROVIDER_URI, values, null, null)
-                        > 0) {
-                    energy = mode;
-                    ApplyEngine.noteSavedMode("energy", mode);
-                    ApplyEngine.driveSelectionSaved();
-                }
-            } catch (RuntimeException e) {
-                Log.w(MODES_LOG, "Energy selection unavailable", e);
-            }
+            persistEnergySelection(context, "energySelection", mode);
             return;
         }
         if (explicit && VehiclePlatform.current().isH97XY() && "recycle".equals(modeKey)) {

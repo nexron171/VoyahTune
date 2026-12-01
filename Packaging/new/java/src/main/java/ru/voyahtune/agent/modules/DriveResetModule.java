@@ -158,19 +158,15 @@ public final class DriveResetModule implements ModuleRuntime.Module {
                 scope,
                 powerChoice,
                 invocation -> {
-                    if (!platform.supportsUserSelection()) return invocation.proceed();
-                    if (platform.supportsReset())
-                        recordDisplayedEnergyChoice(
-                                invocation.receiver(), (Integer) invocation.arguments()[0]);
+                    recordDisplayedEnergyChoice(
+                            invocation.receiver(), (Integer) invocation.arguments()[0]);
                     return within(user, invocation);
                 });
         install(
                 scope,
                 hint,
                 invocation ->
-                        platform.supportsUserSelection()
-                                        && "IVI_SOC_MODESET"
-                                                .equals(String.valueOf(invocation.arguments()[0]))
+                        "IVI_SOC_MODESET".equals(String.valueOf(invocation.arguments()[0]))
                                 ? within(user, invocation)
                                 : invocation.proceed());
         install(

@@ -103,9 +103,7 @@ public class SettingsContentProvider extends ContentProvider {
     public boolean onCreate() {
         sharedPreferences =
                 getContext().getSharedPreferences("DrivePreferences", Context.MODE_PRIVATE);
-        if (ru.big.town.common.VehiclePlatform.current().isH97XY()) {
-            sharedPreferences.registerOnSharedPreferenceChangeListener(smartSaveListener);
-        }
+        sharedPreferences.registerOnSharedPreferenceChangeListener(smartSaveListener);
         return true;
     }
 
@@ -237,7 +235,8 @@ public class SettingsContentProvider extends ContentProvider {
                 }
             }
             boolean dispatched = false;
-            if ("dispatchSettings".equals(arg)
+            if (accRestore
+                    && "dispatchSettings".equals(arg)
                     && result.getInt("acc", -1) == 2
                     && "pending".equals(result.getString("settingsStartup"))) {
                 try {
@@ -532,10 +531,8 @@ public class SettingsContentProvider extends ContentProvider {
                     apolloSpeedWarningEnabled ? 1 : 0,
                     passengerAutoStart ? 1 : 0,
                     mediaAutoStartLastPlayer ? 1 : 0,
-                    ru.big.town.common.VehiclePlatform.current().isH97XY()
-                                    && sharedPreferences.getBoolean(
-                                            ru.big.town.common.DoorMediaSettings.PLAY_ON_DOOR,
-                                            false)
+                    sharedPreferences.getBoolean(
+                                    ru.big.town.common.DoorMediaSettings.PLAY_ON_DOOR, false)
                             ? 1
                             : 0,
                 });
@@ -569,17 +566,20 @@ public class SettingsContentProvider extends ContentProvider {
                     ? 1
                     : 0;
         }
-        if (values.containsKey("energySelection")) {
+        if (values.containsKey("energySelection") || values.containsKey("energyFeedback")) {
             if (Binder.getCallingUid() != 0) {
                 getContext()
                         .enforceCallingOrSelfPermission(
                                 "ru.big.town.anative.permission.BIND_SET_MODES_SERVICE",
                                 "Energy selection update");
             }
-            return DriveSelectionPreferences.selectEnergy(
-                            sharedPreferences, values.getAsString("energySelection"), false)
-                    ? 1
-                    : 0;
+            boolean updated =
+                    values.containsKey("energySelection")
+                            ? DriveSelectionPreferences.selectEnergy(
+                                    sharedPreferences, values.getAsString("energySelection"), false)
+                            : DriveSelectionPreferences.selectEnergyFromFeedback(
+                                    sharedPreferences, values.getAsString("energyFeedback"));
+            return updated ? 1 : 0;
         }
         if (ru.big.town.common.VehiclePlatform.current().isH97XY()
                 && values.containsKey("recycleSelection")) {

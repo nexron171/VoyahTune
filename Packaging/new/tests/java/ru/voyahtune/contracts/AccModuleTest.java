@@ -15,9 +15,42 @@ public final class AccModuleTest {
     static void verify() throws Throwable {
         profilesAndScopes();
         startupAndCycles();
+        accObservationWithoutAutomaticRestore();
         automaticTaskOwnership();
         temporaryEnergy();
         hybridTemporaryFuel();
+    }
+
+    private static void accObservationWithoutAutomaticRestore() throws Throwable {
+        JsonObject options = energyOptions();
+        options.addProperty("smartSaveEnabled", true);
+        try (AccContractDriver.Harness harness = new AccContractDriver.Harness(options)) {
+            harness.supported = false;
+            harness.frame(2);
+            harness.readiness(0);
+            require(
+                    harness.providerAcc == 2 && harness.cycle == 1 && harness.dispatches == 0,
+                    "ACC was not published independently of automatic restore");
+            require(
+                    harness.sends.size() == 1
+                            && harness.sends.get(0).getInt("DRIVING_MODE_SET", -1) == 1,
+                    "ACC observation rewrote the stock reset");
+
+            harness.caller = 10;
+            require(harness.request(temporary(harness, 3)) == 0, "Temporary Hybrid was rejected");
+            harness.request(
+                    AccContractDriver.packet(
+                            Map.of("DRIVING_MODE_SET", 2, "IVI_SOC_MODESET", 4, "__vt_auto", true)));
+            require(
+                    harness.sends.get(2).getInt("DRIVING_MODE_SET", -1) == 2
+                            && !harness.sends.get(2).containsKey("IVI_SOC_MODESET")
+                            && harness.revision == 0,
+                    "Native restore changed the selected mode or interrupted temporary Hybrid");
+            harness.frame(0);
+            require(
+                    harness.providerAcc == 0 && !harness.executeTask(1),
+                    "Temporary Hybrid task survived the end of ACC");
+        }
     }
 
     private static void profilesAndScopes() throws Throwable {

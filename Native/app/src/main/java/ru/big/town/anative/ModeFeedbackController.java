@@ -67,11 +67,8 @@ final class ModeFeedbackController implements AutoCloseable {
                     ContextCompat.RECEIVER_EXPORTED);
             receiverRegistered = true;
 
-            if (ApplyEngine.usesAccRestore()) {
-                energyModeController = new EnergyModeAutomationController(appContext);
-                driveEntryRestoreController = new DriveEntryRestoreController(appContext);
-            }
-
+            energyModeController = new EnergyModeAutomationController(appContext);
+            driveEntryRestoreController = new DriveEntryRestoreController(appContext);
         } catch (RuntimeException e) {
             close();
             throw e;

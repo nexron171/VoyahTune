@@ -17,7 +17,9 @@ import android.widget.Switch;
 import android.widget.TextView;
 
 import ru.big.town.common.ScreenBrightnessSettings;
+import ru.big.town.common.SmartSaveSettings;
 import ru.big.town.common.SmartSaveSettings.Automation;
+import ru.big.town.common.VehiclePlatform;
 import ru.big.town.restoremode.R;
 import ru.big.town.restoremode.integration.GlobalVars;
 import ru.big.town.restoremode.settings.core.SettingsHost;
@@ -344,13 +346,10 @@ public final class VehicleSettingsFragment extends SettingsSectionFragment {
     }
 
     private void bindMediaPlay() {
-        View row = settingView(R.id.playMediaOnDoorRow);
         Switch toggle = settingView(R.id.switchPlayMediaOnDoor);
-        if (row == null || toggle == null) {
+        if (toggle == null) {
             return;
         }
-        boolean supported = ru.big.town.common.VehiclePlatform.current().isH97XY();
-        row.setVisibility(supported ? View.VISIBLE : View.GONE);
         toggle.setChecked(
                 preferences.getBoolean(ru.big.town.common.DoorMediaSettings.PLAY_ON_DOOR, false));
         toggle.setOnCheckedChangeListener(
@@ -500,17 +499,11 @@ public final class VehicleSettingsFragment extends SettingsSectionFragment {
         bindRememberLastSwitch(R.id.switchRecycleRememberLast, "recycleRememberLast", "recycle");
     }
 
-    private void bindEnergyOption(int rowId, int switchId, Automation automation) {
-        View row = settingView(rowId);
-        if (row == null) {
-            return;
-        }
-        boolean supported = ru.big.town.common.VehiclePlatform.current().isH97XY();
-        row.setVisibility(supported ? View.VISIBLE : View.GONE);
-        if (!supported) {
-            return;
-        }
+    private void bindEnergyOption(int switchId, Automation automation) {
         Switch toggle = settingView(switchId);
+        if (toggle == null) {
+            return;
+        }
         toggle.setChecked(preferences.getBoolean(automation.option, false));
         toggle.setOnCheckedChangeListener(
                 (button, checked) ->
@@ -693,17 +686,19 @@ public final class VehicleSettingsFragment extends SettingsSectionFragment {
         initModeRadios();
         initModeEnableToggles();
         initModeRememberLastToggles();
-        bindEnergyOption(R.id.smartSaveRow, R.id.switchSmartSave, Automation.SMART_SAVE);
-        bindEnergyOption(R.id.hybridEngineHoldRow, R.id.switchHybridEngineHold, Automation.HYBRID);
-        View driveEntryRow = settingView(R.id.driveEntryRestoreRow);
-        if (driveEntryRow != null) {
-            driveEntryRow.setVisibility(
-                    ru.big.town.common.VehiclePlatform.current().isH97XY()
-                            ? View.VISIBLE
-                            : View.GONE);
-            Switch toggle = settingView(R.id.switchDriveEntryRestore);
-            toggle.setChecked(preferences.getBoolean("applySettingsOnDrive", false));
-            toggle.setOnCheckedChangeListener(
+        bindEnergyOption(R.id.switchSmartSave, Automation.SMART_SAVE);
+        bindEnergyOption(R.id.switchHybridEngineHold, Automation.HYBRID);
+        TextView hybridDescription = settingView(R.id.hybridEngineHoldDescription);
+        if (hybridDescription != null) {
+            int returnSpeed = SmartSaveSettings.hybridReturnSpeedKmh(
+                    VehiclePlatform.current() == VehiclePlatform.H97X);
+            hybridDescription.setText(getString(R.string.hybrid_engine_hold_description, returnSpeed));
+        }
+        Switch driveEntryToggle = settingView(R.id.switchDriveEntryRestore);
+        if (driveEntryToggle != null) {
+            driveEntryToggle.setChecked(DriveSelectionPreferences.applySettingsOnDrive(
+                    preferences, VehiclePlatform.current().isH97XY()));
+            driveEntryToggle.setOnCheckedChangeListener(
                     (button, checked) ->
                             preferences.edit().putBoolean("applySettingsOnDrive", checked).apply());
         }

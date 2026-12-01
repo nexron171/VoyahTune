@@ -423,9 +423,8 @@ public class WiperColdService extends Service {
     }
 
     private boolean isMediaPlayEnabled() {
-        return ApplyEngine.usesAccRestore()
-                && getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
-                        .getBoolean(DoorMediaSettings.PLAY_ON_DOOR, false);
+        return getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+                .getBoolean(DoorMediaSettings.PLAY_ON_DOOR, false);
     }
 
     private boolean claimDoorMediaPlay() {

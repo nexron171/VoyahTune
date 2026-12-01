@@ -49,6 +49,24 @@ public class DoorMediaAccTest {
     }
 
     @Test
+    public void doorPlaybackUsesAccEvenWithoutAccSettingsRestoration() {
+        Bundle state = new Bundle();
+        state.putInt("acc", 2);
+        DriveSelectionPreferences.hook(preferences, "acc", state, 10, false);
+        assertTrue(DriveSelectionPreferences.hook(
+                preferences, DoorMediaSettings.CLAIM_PLAY, null, 10, false).getBoolean("claimed"));
+        assertFalse(DriveSelectionPreferences.hook(
+                preferences, DoorMediaSettings.CLAIM_PLAY, null, 10, false).getBoolean("claimed"));
+
+        state.putInt("acc", 0);
+        DriveSelectionPreferences.hook(preferences, "acc", state, 10, false);
+        state.putInt("acc", 2);
+        DriveSelectionPreferences.hook(preferences, "acc", state, 10, false);
+        assertTrue(DriveSelectionPreferences.hook(
+                preferences, DoorMediaSettings.CLAIM_PLAY, null, 10, false).getBoolean("claimed"));
+    }
+
+    @Test
     public void restartDoesNotRearmAndNewBootRequiresItsOwnAccObservation() {
         acc(2, 10);
         assertTrue(claim(10));

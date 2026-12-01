@@ -432,10 +432,9 @@ final class OemVehicleStateTransport {
     }
 
     static Result sendTemporaryEnergyMode(Context context, int mode, long revision, long cycle) {
-        if (!ru.big.town.common.VehiclePlatform.current().isH97XY()
-                || (mode != VehicleRestorePolicy.SOC_EV
-                        && mode != VehicleRestorePolicy.SOC_SREV
-                        && mode != VehicleRestorePolicy.SOC_REV)) {
+        if (mode != VehicleRestorePolicy.SOC_EV
+                && mode != VehicleRestorePolicy.SOC_SREV
+                && mode != VehicleRestorePolicy.SOC_REV) {
             return Result.TRANSIENT_FAILURE;
         }
         StateKey key =
@@ -521,15 +520,22 @@ final class OemVehicleStateTransport {
      * drive request may force recuperation=2 and the trailing explicit recuperation target must
      * win.
      */
-    static Result sendRestoreSequence(
+    static Result sendModeRestoreSequence(
             Context context,
             StateValue first,
             Map<String, Integer> primaryValues,
             Map<String, Integer> trailingValues,
             Map<String, Integer> stableIds,
+            boolean automatic,
             String label) {
-        return sendRestoreSequence(
-                context, first, primaryValues, null, trailingValues, stableIds, label);
+        return INSTANCE.sendRestoreSequenceInternal(
+                context,
+                first,
+                keyedValuesOptional(primaryValues, stableIds),
+                new LinkedHashMap<>(),
+                keyedValuesOptional(trailingValues, stableIds),
+                automatic,
+                label);
     }
 
     /** Optional mode preparation is a separate OEM task, ordered before feature enablement. */
@@ -547,6 +553,7 @@ final class OemVehicleStateTransport {
                 keyedValuesOptional(primaryValues, stableIds),
                 keyedValuesOptional(preparationValues, stableIds),
                 keyedValuesOptional(trailingValues, stableIds),
+                false,
                 label);
     }
 
@@ -711,7 +718,7 @@ final class OemVehicleStateTransport {
             LinkedHashMap<StateKey, Integer> values,
             String label) {
         return sendRestoreSequenceInternal(
-                context, first, values, new LinkedHashMap<>(), new LinkedHashMap<>(), label);
+                context, first, values, new LinkedHashMap<>(), new LinkedHashMap<>(), false, label);
     }
 
     private Result sendRestoreSequenceInternal(
@@ -720,6 +727,7 @@ final class OemVehicleStateTransport {
             LinkedHashMap<StateKey, Integer> primaryValues,
             LinkedHashMap<StateKey, Integer> preparationValues,
             LinkedHashMap<StateKey, Integer> trailingValues,
+            boolean automatic,
             String label) {
         Context app = applicationContext(context);
         if (app == null) return Result.TRANSIENT_FAILURE;
@@ -736,7 +744,7 @@ final class OemVehicleStateTransport {
         if (binder == null) return Result.TRANSIENT_FAILURE;
         synchronized (transactionLock) {
             return transactRestoreSequence(
-                    binder, first, primaryValues, preparationValues, trailingValues, label);
+                    binder, first, primaryValues, preparationValues, trailingValues, automatic, label);
         }
     }
 
@@ -746,6 +754,7 @@ final class OemVehicleStateTransport {
             Map<StateKey, Integer> primaryValues,
             Map<StateKey, Integer> preparationValues,
             Map<StateKey, Integer> trailingValues,
+            boolean automatic,
             String label) {
         if (first != null) {
             Result result = transactSingle(binder, first, label + " first");
@@ -755,7 +764,7 @@ final class OemVehicleStateTransport {
                 primaryValues,
                 preparationValues,
                 trailingValues,
-                (values, stage) -> transactBundle(binder, values, label + " " + stage));
+                (values, stage) -> transactBundle(binder, values, automatic, label + " " + stage));
     }
 
     interface BundleSender {
@@ -1077,11 +1086,16 @@ final class OemVehicleStateTransport {
     }
 
     private Result transactBundle(IBinder binder, Map<StateKey, Integer> values, String label) {
+        return transactBundle(binder, values, false, label);
+    }
+
+    private Result transactBundle(
+            IBinder binder, Map<StateKey, Integer> values, boolean automatic, String label) {
         Bundle vehicleBundle = new Bundle();
         for (Map.Entry<StateKey, Integer> entry : values.entrySet()) {
             vehicleBundle.putInt(entry.getKey().name, entry.getValue());
         }
-        if (ApplyEngine.isDriveEntryRestore()
+        if (automatic
                 && (vehicleBundle.containsKey("DRIVING_MODE_SET")
                         || vehicleBundle.containsKey("IVI_SOC_MODESET"))) {
             vehicleBundle.putBoolean("__vt_auto", true);

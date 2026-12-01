@@ -128,7 +128,7 @@
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="@string/hybrid_engine_hold_description"
+            android:id="@+id/hybridEngineHoldDescription"
             android:textSize="18sp"
             android:textColor="#a9b3c5"
             android:includeFontPadding="false" />

@@ -17,6 +17,7 @@ import android.view.ViewGroup;
 import android.widget.Switch;
 import android.widget.TextView;
 import androidx.fragment.app.FragmentActivity;
+import androidx.recyclerview.widget.RecyclerView;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
@@ -113,6 +114,37 @@ public class VehicleSettingsNavigationTest {
     }
 
     @Test
+    public void energyAndDoorOptionsAreShownWithoutVehicleIdentification() {
+        ActivityController<FragmentActivity> controller =
+                Robolectric.buildActivity(FragmentActivity.class);
+        controller.get().setTheme(R.style.Theme_RestoreMode_Settings);
+        controller.setup();
+        try {
+            VehicleSettingsFragment fragment = new VehicleSettingsFragment();
+            controller.get().getSupportFragmentManager().beginTransaction()
+                    .add(android.R.id.content, fragment).commitNow();
+            SettingsList list = (SettingsList) fragment.requireView();
+            layout(list);
+            RecyclerView.Adapter<?> adapter = list.getAdapter();
+            open(list, "Движение и энергия");
+            View energyOptions = bindSettingsRow(list, adapter, R.id.smartSaveRow);
+            assertEquals(View.VISIBLE, energyOptions.findViewById(R.id.smartSaveRow).getVisibility());
+            assertEquals(View.VISIBLE, energyOptions.findViewById(R.id.hybridEngineHoldRow).getVisibility());
+            assertEquals(View.VISIBLE, energyOptions.findViewById(R.id.driveEntryRestoreRow).getVisibility());
+            TextView description = energyOptions.findViewById(R.id.hybridEngineHoldDescription);
+            assertTrue(description.getText().toString().contains("до 50 км/ч"));
+
+            assertTrue(fragment.navigateUp());
+            layout(list);
+            open(list, "Звук и музыка");
+            View doorOptions = bindSettingsRow(list, adapter, R.id.playMediaOnDoorRow);
+            assertEquals(View.VISIBLE, doorOptions.findViewById(R.id.playMediaOnDoorRow).getVisibility());
+        } finally {
+            controller.pause().stop().destroy();
+        }
+    }
+
+    @Test
     @Config(qualifiers = "w900dp-h720dp-mdpi")
     public void energySettingsUseTwoAlignedColumns() {
         ContextThemeWrapper context = new ContextThemeWrapper(
@@ -181,6 +213,18 @@ public class VehicleSettingsNavigationTest {
             }
         }
         throw new AssertionError("Category not found: " + title);
+    }
+
+    private static <Holder extends RecyclerView.ViewHolder> View bindSettingsRow(
+            SettingsList list, RecyclerView.Adapter<Holder> adapter, int id) {
+        for (int row = 0; row < adapter.getItemCount(); row++) {
+            Holder holder = adapter.createViewHolder(list, adapter.getItemViewType(row));
+            adapter.bindViewHolder(holder, row);
+            if (holder.itemView.findViewById(id) != null) {
+                return holder.itemView;
+            }
+        }
+        throw new AssertionError("Setting row not found: " + id);
     }
 
     private static TextView findText(View view, String text) {

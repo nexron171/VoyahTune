@@ -10,6 +10,10 @@ public final class SmartSaveSettings {
     public static final String REVISION = "__vt_energy_revision";
     public static final String CYCLE = "__vt_energy_cycle";
 
+    public static int hybridReturnSpeedKmh(boolean isH97X) {
+        return isH97X ? 40 : 50;
+    }
+
     public enum Automation {
         SMART_SAVE("SREV", 4, 3, ENABLED),
         HYBRID("REV", 3, 4, HYBRID_ENGINE_HOLD);

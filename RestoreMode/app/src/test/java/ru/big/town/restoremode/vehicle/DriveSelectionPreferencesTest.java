@@ -55,7 +55,7 @@ public class DriveSelectionPreferencesTest {
             data.put("currentTripEnergy", "EV");
             data.put("driveRevision", 4L);
             SharedPreferences preferences = prefs(data);
-            assertTrue(DriveSelectionPreferences.beginNativeRestore(preferences));
+            assertTrue(DriveSelectionPreferences.beginNativeRestore(preferences, 1));
             assertEquals(
                     override.isEmpty() ? "COMFORT" : "SPORT",
                     DriveSelectionPreferences.read(preferences).effective());

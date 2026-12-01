@@ -5,9 +5,11 @@ import android.content.Context;
 import android.content.Intent;
 import android.database.Cursor;
 import android.net.Uri;
+import android.os.Bundle;
 import android.util.Log;
 
 import ru.big.town.common.DriveSelectionPolicy;
+import ru.big.town.common.SmartSaveSettings.Automation;
 
 /** One persistent restore target shared by the widget, Native and the ACC hook. */
 final class DriveSelectionStore {
@@ -22,11 +24,19 @@ final class DriveSelectionStore {
         }
     }
 
-    static void beginNativeRestore(Context context) {
+    /** Returns whether automation owns energy in the observed ACC cycle. */
+    static boolean beginNativeRestore(Context context) {
         try {
-            context.getContentResolver().call(URI, "driveHookV2", "nativeRestore", null);
+            Bundle state =
+                    context.getContentResolver().call(URI, "driveHookV2", "nativeRestore", null);
+            if (state == null || state.getInt("acc", -1) != 2) return false;
+            Automation automation =
+                    Automation.selected(
+                            state.getString("energy"), state.getBoolean("forcedEv", false));
+            return automation != null && state.getBoolean(automation.option, false);
         } catch (RuntimeException e) {
             Log.w("DriveSelection", "Native restore state unavailable", e);
+            return false;
         }
     }
 

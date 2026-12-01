@@ -16,6 +16,7 @@ import androidx.core.content.ContextCompat;
 
 import ru.big.town.common.SmartSaveSettings;
 import ru.big.town.common.SmartSaveSettings.Automation;
+import ru.big.town.common.VehiclePlatform;
 
 import java.util.Arrays;
 import java.util.Map;
@@ -221,7 +222,8 @@ final class EnergyModeAutomationController implements AutoCloseable {
                 connected = true;
                 session =
                         automation == Automation.HYBRID
-                                ? new HybridEngineSession(temporaryFuelTarget)
+                                ? new HybridEngineSession(
+                                        temporaryFuelTarget, VehiclePlatform.current())
                                 : new SmartSaveSession(policy, SystemClock.elapsedRealtime());
                 hub.requestSpeedSnapshot();
                 refreshCharge();

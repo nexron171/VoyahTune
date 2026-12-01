@@ -272,7 +272,8 @@ public final class AccModule implements ModuleRuntime.Module {
                     try {
                         request = Request.automatic(component, platform.snapshot(component));
                         sending.set(request);
-                        DriveSelection.Targets targets = platform.selected(component);
+                        DriveSelection.Targets targets =
+                                platform.supports(component) ? platform.selected(component) : null;
                         if (targets != null) {
                             apply(outgoing, targets);
                             if (guest)
@@ -345,23 +346,25 @@ public final class AccModule implements ModuleRuntime.Module {
         int[] data = (int[]) invocation.arguments()[0];
         int raw = data == null || data.length == 0 ? -1 : data[0] & 7;
         boolean entering = false;
-        try {
-            entering = raw == 2 && acc(component) != 2 && platform.supports(component);
-        } catch (Exception unavailable) {
-            error("ACC-edge", unavailable);
-        }
+        sendLock.lock();
         try {
             int observed = raw == 1 ? 0 : raw;
-            if (platform.supports(component)
-                    && (entering || observed == 0 && acc(component) != 0)) {
+            if ((observed == 2 || observed == 0) && acc(component) != observed) {
+                boolean supportsRestore = platform.supports(component);
+                entering = observed == 2 && supportsRestore;
                 platform.observeAcc(component, observed);
-                if (entering) {
+                if (!supportsRestore) {
+                    bootstrapDone = true;
+                } else if (entering) {
                     bootstrapDone = false;
                     settingsDispatched = false;
                 }
             }
         } catch (Exception unavailable) {
+            bootstrapDone = false;
             error("ACC-state", unavailable);
+        } finally {
+            sendLock.unlock();
         }
         ParserState previous = parserState.get();
         if (entering) parserState.set(new ParserState(component));
@@ -393,8 +396,9 @@ public final class AccModule implements ModuleRuntime.Module {
         if (targets.energy != null) OemAccess.call(outgoing, "putInt", ENERGY, targets.energy);
     }
 
-    private static boolean temporaryAllowed(Request request, Snapshot snapshot) {
+    private boolean temporaryAllowed(Request request, Snapshot snapshot) throws Exception {
         return snapshot.acc == 2
+                && acc(request.component) == 2
                 && snapshot.automation != null
                 && snapshot.automation == request.snapshot.automation
                 && snapshot.revision == request.revision
@@ -460,10 +464,17 @@ public final class AccModule implements ModuleRuntime.Module {
     }
 
     private void bootstrap(Object component) throws Exception {
-        if (bootstrapDone || component == null || !platform.supports(component)) return;
+        if (bootstrapDone || component == null) return;
         sendLock.lock();
         try {
-            Snapshot snapshot = platform.observeAcc(component, acc(component));
+            if (bootstrapDone) return;
+            int observed = acc(component);
+            if (observed == 1) observed = 0;
+            Snapshot snapshot = platform.observeAcc(component, observed);
+            if (!platform.supports(component)) {
+                bootstrapDone = observed == 0 || observed == 2;
+                return;
+            }
             if (snapshot.acc != 2) return;
             try {
                 dispatch(component);

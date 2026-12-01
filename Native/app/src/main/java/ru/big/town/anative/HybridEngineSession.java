@@ -1,14 +1,18 @@
 package ru.big.town.anative;
 
+import ru.big.town.common.SmartSaveSettings;
+import ru.big.town.common.VehiclePlatform;
+
 final class HybridEngineSession extends EnergyModeSession {
     // A queued return must survive a reconnect between the two speed thresholds.
     static final int RETURN_PENDING = -2;
     private static final int FUEL_BELOW_KMH = 20;
-    private static final int RETURN_TO_HYBRID_KMH = 40;
+    private final int returnToHybridKmh;
     private int desired = WAIT_FOR_DATA;
     private int fuelTarget = NO_FUEL_TARGET;
 
-    HybridEngineSession(int ownedFuelTarget) {
+    HybridEngineSession(int ownedFuelTarget, VehiclePlatform platform) {
+        returnToHybridKmh = SmartSaveSettings.hybridReturnSpeedKmh(platform == VehiclePlatform.H97X);
         if (VehicleRestorePolicy.validSaveTarget(ownedFuelTarget)) {
             fuelTarget = ownedFuelTarget;
             desired = VehicleRestorePolicy.SOC_SREV;
@@ -22,8 +26,8 @@ final class HybridEngineSession extends EnergyModeSession {
     @Override
     int desiredMode(long now, int currentMode) {
         if (speed < 0) return WAIT_FOR_DATA;
-        if (speed > RETURN_TO_HYBRID_KMH
-                || (speed == RETURN_TO_HYBRID_KMH && desired == VehicleRestorePolicy.SOC_SREV)) {
+        if (speed > returnToHybridKmh
+                || (speed == returnToHybridKmh && desired == VehicleRestorePolicy.SOC_SREV)) {
             desired = VehicleRestorePolicy.SOC_REV;
             fuelTarget = NO_FUEL_TARGET;
             reason = "return to hybrid";

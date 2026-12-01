@@ -65,9 +65,7 @@ final class DriveEntryRestoreController implements AutoCloseable {
                                     "driveHookV2",
                                     "snapshot",
                                     null);
-            return state != null
-                    && state.getInt("acc", -1) == 2
-                    && state.getBoolean("applySettingsOnDrive", false);
+            return state != null && state.getBoolean("applySettingsOnDrive", false);
         } catch (RuntimeException error) {
             Log.w("DriveEntryRestore", "Settings unavailable", error);
             return false;

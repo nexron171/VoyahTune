@@ -167,8 +167,6 @@ final class VehicleStateControllers {
             case GEAR:
                 if (!accRestore && event.origin == CanBusEvent.Origin.LIVE) {
                     if (event.first == 3) ApplyEngine.stopEarlyDriveRestore("gear Drive");
-                    if (restoreTriggers.onGear(event.first))
-                        ApplyEngine.scheduleNativeApply("gear Drive");
                     ApplyEngine.noteGear(event.first);
                 }
                 gearStateController.accept(

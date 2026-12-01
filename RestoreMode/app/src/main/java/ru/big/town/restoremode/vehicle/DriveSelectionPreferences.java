@@ -76,6 +76,18 @@ public final class DriveSelectionPreferences {
         change.apply();
     }
 
+    public static synchronized boolean selectEnergyFromFeedback(
+            SharedPreferences prefs, String mode) {
+        Automation automation = Automation.selected(energy(prefs), prefs.getBoolean("forcedEv", false));
+        return (automation == null || !prefs.getBoolean(automation.option, false))
+                && prefs.getBoolean("energyRememberLast", true)
+                && selectEnergy(prefs, mode, false);
+    }
+
+    public static boolean applySettingsOnDrive(SharedPreferences prefs, boolean accRestore) {
+        return prefs.getBoolean("applySettingsOnDrive", !accRestore);
+    }
+
     public static synchronized boolean selectRecycle(SharedPreferences prefs, String mode) {
         if (!"LOW".equals(mode) && !"MEDIUM".equals(mode) && !"HIGH".equals(mode)) {
             return false;
@@ -108,12 +120,17 @@ public final class DriveSelectionPreferences {
     }
 
     /** A Native restore boundary retains saved and widget targets without an ACC-agent claim. */
-    static synchronized boolean beginNativeRestore(SharedPreferences prefs) {
-        return prefs.edit()
-                .putString(DriveSelectionPolicy.CURRENT, "")
-                .putString("currentTripEnergy", "")
-                .putLong(REV, prefs.getLong(REV, 0) + 1)
-                .commit();
+    static synchronized boolean beginNativeRestore(SharedPreferences prefs, int boot) {
+        SharedPreferences.Editor change =
+                prefs.edit()
+                        .putString(DriveSelectionPolicy.CURRENT, "")
+                        .putLong(REV, prefs.getLong(REV, 0) + 1);
+        if (observedAcc(prefs, boot) != 2
+                || (!prefs.getBoolean(SmartSaveSettings.ENABLED, false)
+                        && !prefs.getBoolean(SmartSaveSettings.HYBRID_ENGINE_HOLD, false))) {
+            change.putString("currentTripEnergy", "");
+        }
+        return change.commit();
     }
 
     public static synchronized String energy(SharedPreferences prefs) {
@@ -145,9 +162,7 @@ public final class DriveSelectionPreferences {
                     e.putLong(CYCLE, prefs.getLong(CYCLE, 0) + 1)
                             .putLong(REV, prefs.getLong(REV, 0) + 1);
                     e.putString(SETTINGS_START, "pending");
-                    if (accRestore) {
-                        e.putBoolean(DoorMediaSettings.PLAY_PENDING, acc == 2);
-                    }
+                    e.putBoolean(DoorMediaSettings.PLAY_PENDING, acc == 2);
                     if (!preserve) {
                         e.putString(DriveSelectionPolicy.CURRENT, "")
                                 .putString("currentTripEnergy", "")
@@ -163,8 +178,7 @@ public final class DriveSelectionPreferences {
             }
         } else if (DoorMediaSettings.CLAIM_PLAY.equals(action)) {
             boolean claim =
-                    accRestore
-                            && prefs.getInt(BOOT, -1) == boot
+                    prefs.getInt(BOOT, -1) == boot
                             && prefs.getInt(ACC, -1) == 2
                             && prefs.getBoolean(DoorMediaSettings.PLAY_ON_DOOR, false)
                             && prefs.getBoolean(DoorMediaSettings.PLAY_PENDING, false);
@@ -172,11 +186,11 @@ public final class DriveSelectionPreferences {
             if (claim && !prefs.edit().putBoolean(DoorMediaSettings.PLAY_PENDING, false).commit()) {
                 throw new IllegalStateException("Door media claim not persisted");
             }
-            Bundle result = snapshot(prefs, accRestore);
+            Bundle result = snapshot(prefs, accRestore, boot);
             result.putBoolean("claimed", claim);
             return result;
         } else if ("nativeRestore".equals(action)) {
-            if (!beginNativeRestore(prefs)) {
+            if (!beginNativeRestore(prefs, boot)) {
                 throw new IllegalStateException("Native restore state not persisted");
             }
         } else if ("claimSettings".equals(action)) {
@@ -186,7 +200,7 @@ public final class DriveSelectionPreferences {
             if (claim && !prefs.edit().putString(SETTINGS_START, "claimed").commit()) {
                 throw new IllegalStateException("Settings claim not persisted");
             }
-            Bundle result = snapshot(prefs, accRestore);
+            Bundle result = snapshot(prefs, accRestore, boot);
             result.putBoolean("claimed", claim);
             return result;
         } else if ("completeSettings".equals(action)) {
@@ -225,7 +239,7 @@ public final class DriveSelectionPreferences {
             Automation selected =
                     Automation.selected(energy(prefs), prefs.getBoolean("forcedEv", false));
             boolean accepted =
-                    accRestore
+                    prefs.getInt(BOOT, -1) == boot
                             && prefs.getInt(ACC, -1) == 2
                             && selected != null
                             && prefs.getBoolean(selected.option, false)
@@ -233,7 +247,7 @@ public final class DriveSelectionPreferences {
                                     ? "REV".equals(chosen)
                                     : "EV".equals(chosen) || "SREV".equals(chosen))
                             && selectEnergy(prefs, chosen, false);
-            Bundle result = snapshot(prefs, accRestore);
+            Bundle result = snapshot(prefs, accRestore, boot);
             result.putBoolean("accepted", accepted);
             return result;
         } else if ("user".equals(action)) {
@@ -263,7 +277,7 @@ public final class DriveSelectionPreferences {
             if (claim && !prefs.edit().putString(START, "claimed").commit()) {
                 throw new IllegalStateException("Startup claim not persisted");
             }
-            Bundle result = snapshot(prefs, accRestore);
+            Bundle result = snapshot(prefs, accRestore, boot);
             result.putBoolean("claimed", claim);
             return result;
         } else if ("complete".equals(action)) {
@@ -278,28 +292,31 @@ public final class DriveSelectionPreferences {
         } else if (!"snapshot".equals(action)) {
             throw new IllegalArgumentException("Unknown drive hook operation");
         }
-        return snapshot(prefs, accRestore);
+        return snapshot(prefs, accRestore, boot);
     }
 
-    private static Bundle snapshot(SharedPreferences prefs, boolean accRestore) {
+    private static int observedAcc(SharedPreferences prefs, int boot) {
+        return prefs.getInt(BOOT, -1) == boot ? prefs.getInt(ACC, -1) : -1;
+    }
+
+    private static Bundle snapshot(SharedPreferences prefs, boolean accRestore, int boot) {
         Bundle result = new Bundle();
         result.putInt("protocol", 2);
         result.putString("mode", read(prefs).effective());
         result.putString("energy", energy(prefs));
         if (accRestore) {
             result.putString("recycle", recycle(prefs));
-            result.putBoolean(
-                    "applySettingsOnDrive", prefs.getBoolean("applySettingsOnDrive", false));
-            result.putLong("energySelectionRevision", prefs.getLong("energySelectionRevision", 0));
-            for (Automation automation : Automation.values()) {
-                result.putBoolean(automation.option, prefs.getBoolean(automation.option, false));
-            }
-            result.putBoolean("forcedEv", prefs.getBoolean("forcedEv", false));
         }
+        result.putBoolean("applySettingsOnDrive", applySettingsOnDrive(prefs, accRestore));
+        result.putLong("energySelectionRevision", prefs.getLong("energySelectionRevision", 0));
+        for (Automation automation : Automation.values()) {
+            result.putBoolean(automation.option, prefs.getBoolean(automation.option, false));
+        }
+        result.putBoolean("forcedEv", prefs.getBoolean("forcedEv", false));
         result.putString("configuredEnergy", prefs.getString("energy", "SREV"));
         result.putLong("revision", prefs.getLong(REV, 0));
         result.putLong("cycle", prefs.getLong(CYCLE, 0));
-        result.putInt("acc", prefs.getInt(ACC, -1));
+        result.putInt("acc", observedAcc(prefs, boot));
         result.putString("startup", prefs.getString(START, "pending"));
         result.putString("settingsStartup", prefs.getString(SETTINGS_START, "idle"));
         result.putBoolean("enabled", prefs.getBoolean("driveEnabled", false));
