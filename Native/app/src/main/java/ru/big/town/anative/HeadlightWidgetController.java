@@ -1,5 +1,7 @@
 package ru.big.town.anative;
 
+import static ru.big.town.anative.HeadlightCommandController.SWITCH_POSITION;
+
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.Bundle;
@@ -13,8 +15,6 @@ import ru.big.town.common.HeadlightWidgetProtocol;
 import java.util.Collections;
 
 final class HeadlightWidgetController {
-    private static final OemVehicleStateTransport.StateKey SWITCH_POSITION =
-            new OemVehicleStateTransport.StateKey("LAMP_SWITCH_POSITION_FB", 1114);
     private static final long CONFIRMATION_TIMEOUT_MS = 5000;
 
     private final Context context;
@@ -159,7 +159,7 @@ final class HeadlightWidgetController {
         switchPosition = position;
         boolean automatic = HeadlightSelectionController.automaticActive(context);
         state.observed(
-                automatic && HeadlightWidgetState.modeFromFeedback(position) >= 0 ? 0 : position);
+                automatic && HeadlightCanPolicy.modeFromFeedback(position) >= 0 ? 0 : position);
     }
 
     private void select(int mode) {

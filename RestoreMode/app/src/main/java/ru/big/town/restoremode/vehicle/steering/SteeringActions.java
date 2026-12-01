@@ -90,6 +90,7 @@ public final class SteeringActions {
                             new Action("toggle_pedestrian_sound", "Звук пешеходов: вкл/выкл"),
                             new Action("toggle_headlights", "Фары: выкл/ближний"),
                             new Action("toggle_headlights_auto", "Фары: ближний/авто"),
+                            new Action("toggle_headlights_parking_auto", "Фары: габариты/авто"),
                             new Action("headlights:parking", "Фары: габариты"),
                             new Action("rear_fog:on", "Задняя противотуманка: включить"),
                             new Action("rear_fog:off", "Задняя противотуманка: выключить"),

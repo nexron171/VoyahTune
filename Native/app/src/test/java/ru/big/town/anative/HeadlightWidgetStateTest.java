@@ -13,12 +13,12 @@ public class HeadlightWidgetStateTest {
             "headlights:auto", "headlights:on", "headlights:parking", "headlights:off"
         };
         for (int feedback = 0; feedback < commands.length; feedback++) {
-            int mode = HeadlightWidgetState.modeFromFeedback(feedback);
+            int mode = HeadlightCanPolicy.modeFromFeedback(feedback);
             assertEquals(commands[feedback], HeadlightWidgetProtocol.action(mode));
             assertNotNull(HeadlightCanPolicy.commandForAction(commands[feedback]));
         }
         for (int invalid : new int[] {-1, 4, 255}) {
-            assertEquals(-1, HeadlightWidgetState.modeFromFeedback(invalid));
+            assertEquals(-1, HeadlightCanPolicy.modeFromFeedback(invalid));
         }
     }
 

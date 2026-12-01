@@ -61,6 +61,29 @@ public class HeadlightCanPolicyTest {
     }
 
     @Test
+    public void parkingAutoPairUsesTheObservedSwitchPosition() {
+        assertEquals(
+                HeadlightCanPolicy.Command.AUTO_LAMP_SWITCH,
+                HeadlightCanPolicy.commandForParkingAuto(2));
+        assertEquals(
+                HeadlightCanPolicy.Command.POSITION_LAMP_SWITCH,
+                HeadlightCanPolicy.commandForParkingAuto(0));
+        assertEquals(
+                HeadlightCanPolicy.Command.POSITION_LAMP_SWITCH,
+                HeadlightCanPolicy.commandForParkingAuto(1));
+        assertEquals(
+                HeadlightCanPolicy.Command.POSITION_LAMP_SWITCH,
+                HeadlightCanPolicy.commandForParkingAuto(3));
+    }
+
+    @Test
+    public void parkingAutoPairRejectsMissingFeedback() {
+        assertNull(HeadlightCanPolicy.commandForParkingAuto(null));
+        assertNull(HeadlightCanPolicy.commandForParkingAuto(-1));
+        assertNull(HeadlightCanPolicy.commandForParkingAuto(4));
+    }
+
+    @Test
     public void unsupportedActionsDoNotDefaultToLowBeam() {
         assertNull(HeadlightCanPolicy.commandForAction("headlights:unknown"));
         assertNull(HeadlightCanPolicy.commandForAction(""));

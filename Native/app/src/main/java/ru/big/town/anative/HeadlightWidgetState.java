@@ -9,11 +9,6 @@ final class HeadlightWidgetState {
     String message = "Нет данных фар";
     private boolean sending;
 
-    static int modeFromFeedback(int value) {
-        // OEM LAMP_SWITCH_POSITION_FB: Auto=0, low beam=1, parking=2, Off=3.
-        return value >= 0 && value <= 3 ? 3 - value : HeadlightWidgetProtocol.UNKNOWN;
-    }
-
     boolean available() {
         return HeadlightWidgetProtocol.validMode(mode) && pending < 0;
     }
@@ -29,7 +24,7 @@ final class HeadlightWidgetState {
     }
 
     void observed(int value) {
-        mode = modeFromFeedback(value);
+        mode = HeadlightCanPolicy.modeFromFeedback(value);
         if (mode < 0) {
             reset("Нет данных фар");
         } else if (!sending && pending == mode) {

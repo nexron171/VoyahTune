@@ -736,6 +736,8 @@ public class SetModesReceiverDynamic extends BroadcastReceiver {
             toggleHeadlights(ctx, completion);
         } else if ("toggle_headlights_auto".equals(action)) {
             toggleHeadlightsAuto(ctx, completion);
+        } else if (HeadlightCommandController.PARKING_AUTO_ACTION.equals(action)) {
+            HeadlightCommandController.toggleParkingAuto(ctx, completion);
         } else if (action.startsWith("headlights:")) {
             HeadlightCommandController.select(
                     ctx,
