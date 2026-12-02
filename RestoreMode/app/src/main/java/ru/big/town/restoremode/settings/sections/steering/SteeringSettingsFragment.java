@@ -1,5 +1,6 @@
 package ru.big.town.restoremode.settings.sections.steering;
 
+import android.content.pm.PackageManager;
 import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -9,6 +10,9 @@ import android.widget.LinearLayout;
 import android.widget.RadioGroup;
 import android.widget.TextView;
 
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+
+import ru.big.town.common.SteeringMediaSettings;
 import ru.big.town.restoremode.R;
 import ru.big.town.restoremode.integration.config.SplitConfigSync;
 import ru.big.town.restoremode.settings.core.SettingsSection;
@@ -22,9 +26,11 @@ import ru.big.town.restoremode.settings.ui.style.SettingsDesign;
 import ru.big.town.restoremode.vehicle.steering.SteeringActionStore;
 import ru.big.town.restoremode.voice.commands.VoiceCommands;
 import ru.big.town.restoremode.voice.commands.VoiceSteeringPolicy;
+import ru.big.town.restoremode.widgets.media.MediaSourceCatalog;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 public final class SteeringSettingsFragment extends SettingsSectionFragment {
     @Override
@@ -279,6 +285,58 @@ public final class SteeringSettingsFragment extends SettingsSectionFragment {
         SplitConfigSync.pushSteering(requireContext(), preferences);
     }
 
+    private void bindMediaPlayer() {
+        Button picker = settingView(R.id.settingsSteeringMediaPlayer);
+        if (picker == null) {
+            return;
+        }
+        String selectedPackage = preferences.getString(
+                SteeringMediaSettings.PLAYER_PACKAGE, SteeringMediaSettings.DISABLED);
+        picker.setText(mediaPlayerLabel(selectedPackage));
+        picker.setOnClickListener(view -> pickMediaPlayer(picker));
+    }
+
+    private CharSequence mediaPlayerLabel(String packageName) {
+        if (packageName.isEmpty()) {
+            return getText(R.string.steering_media_player_disabled);
+        }
+        PackageManager packageManager = requireContext().getPackageManager();
+        if (SteeringMediaSettings.accessibleBrowserServices(packageManager, packageName).isEmpty()) {
+            return getString(R.string.steering_media_player_unavailable, packageName);
+        }
+        try {
+            return packageManager.getApplicationLabel(packageManager.getApplicationInfo(packageName, 0));
+        } catch (PackageManager.NameNotFoundException unavailable) {
+            return getString(R.string.steering_media_player_unavailable, packageName);
+        }
+    }
+
+    private void pickMediaPlayer(Button picker) {
+        Map<String, String> mediaApps = MediaSourceCatalog.installedMediaApps(requireContext());
+        List<String> packages = new ArrayList<>();
+        List<CharSequence> labels = new ArrayList<>();
+        packages.add(SteeringMediaSettings.DISABLED);
+        labels.add(getText(R.string.steering_media_player_disabled));
+        packages.addAll(mediaApps.keySet());
+        labels.addAll(mediaApps.values());
+        String selectedPackage = preferences.getString(
+                SteeringMediaSettings.PLAYER_PACKAGE, SteeringMediaSettings.DISABLED);
+
+        new MaterialAlertDialogBuilder(requireContext(), R.style.SettingsDialog)
+                .setTitle(R.string.steering_media_player_title)
+                .setSingleChoiceItems(labels.toArray(new CharSequence[0]), packages.indexOf(selectedPackage),
+                        (dialog, selected) -> {
+                            preferences.edit()
+                                    .putString(SteeringMediaSettings.PLAYER_PACKAGE, packages.get(selected))
+                                    .apply();
+                            picker.setText(labels.get(selected));
+                            pushSteerConfig();
+                            dialog.dismiss();
+                        })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
     @Override
     protected void onSectionViewCreated(Bundle state) {
         selectedSteeringTab = state.getInt("steeringTab", R.id.settingsStarTab);
@@ -294,6 +352,7 @@ public final class SteeringSettingsFragment extends SettingsSectionFragment {
         if (settingView(R.id.settingsSteeringTabs) != null) {
             initSteeringButtons();
         }
+        bindMediaPlayer();
     }
 
     @Override

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="steering_media_player_title">Плеер по кнопке Play</string>
+    <string name="steering_media_player_description">Запускает выбранное приложение в фоне, если текущего источника нет. Если плеер на паузе, Play продолжает его воспроизведение.</string>
+    <string name="steering_media_player_disabled">Выключено</string>
+    <string name="steering_media_player_unavailable">Недоступно · %1$s</string>
+</resources>

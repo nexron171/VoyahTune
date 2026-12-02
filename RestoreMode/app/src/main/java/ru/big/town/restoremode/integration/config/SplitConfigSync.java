@@ -9,6 +9,7 @@ import ru.big.town.common.DockIconStyle;
 import ru.big.town.common.NavigationAudioSettings;
 import ru.big.town.common.ScenarioProtocol;
 import ru.big.town.common.ScreenBrightnessSettings;
+import ru.big.town.common.SteeringMediaSettings;
 import ru.big.town.restoremode.apps.AppDpiStore;
 import ru.big.town.restoremode.apps.DockLongPressAction;
 import ru.big.town.restoremode.apps.FullscreenAppStore;
@@ -174,6 +175,10 @@ public final class SplitConfigSync {
 
     public static void pushSteering(Context context, SharedPreferences prefs) {
         Intent i = configIntent("ru.big.town.anative.STEER_CONFIG");
+        i.putExtra(
+                SteeringMediaSettings.PLAYER_PACKAGE,
+                prefs.getString(
+                        SteeringMediaSettings.PLAYER_PACKAGE, SteeringMediaSettings.DISABLED));
         i.putExtra(
                 ru.big.town.common.ActionNotificationSettings.ENABLED,
                 prefs.getBoolean(

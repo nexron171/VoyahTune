@@ -899,13 +899,29 @@ public class SetModesService extends Service {
             Log.i(TAG, "maybeAutoLaunchLastMediaPlayer: disabled — пропуск");
             return;
         }
+        long steeringGeneration = mediaAutoLaunchSteeringGeneration;
+        long wakeGeneration = mediaAutoLaunchWakeGeneration;
+        if (!SteeringMediaPlayback.allowOrDeferWakePlayback(steeringGeneration, () -> {
+            if (wakeGeneration == mediaAutoLaunchWakeGeneration) {
+                maybeAutoLaunchLastMediaPlayer();
+            }
+        })) {
+            return;
+        }
         long now = SystemClock.elapsedRealtime();
         if (now - lastMediaAutoLaunch < AUTO_LAUNCH_DEBOUNCE_MS) {
             Log.i(TAG, "maybeAutoLaunchLastMediaPlayer: пропуск (дебаунс)");
             return;
         }
         lastMediaAutoLaunch = now;
-        MediaPlayerAutostart.launchLastPlayer(this, mainHandler);
+        MediaPlayerAutostart.launchLastPlayer(this, mainHandler,
+                retry -> wakeGeneration == mediaAutoLaunchWakeGeneration
+                        && SteeringMediaPlayback.allowOrDeferWakePlayback(steeringGeneration, () -> {
+                            if (wakeGeneration == mediaAutoLaunchWakeGeneration
+                                    && readMediaAutoStartFromProvider()) {
+                                retry.run();
+                            }
+                        }));
     }
 
     private void maybeAutoLaunchRestoreMode() {
@@ -1981,6 +1997,8 @@ public class SetModesService extends Service {
     private final Runnable reassertFloatingBackRunnable = this::reassertFloatingBack;
     private final Runnable autoLaunchRunnable = this::maybeAutoLaunchRestoreMode;
     private final Runnable passengerAutoLaunchRunnable = this::maybeAutoLaunchPassengerDashboard;
+    private volatile long mediaAutoLaunchSteeringGeneration;
+    private volatile long mediaAutoLaunchWakeGeneration;
     private final Runnable mediaAutoLaunchRunnable = this::maybeAutoLaunchLastMediaPlayer;
     private final Runnable navigationAccessibilityRestoreRunnable =
             () -> BackButtonService.refreshAccessibility(this);
@@ -2056,10 +2074,14 @@ public class SetModesService extends Service {
         mainHandler.removeCallbacks(passengerAutoLaunchRunnable);
         mainHandler.postDelayed(passengerAutoLaunchRunnable, 5500);
         mainHandler.removeCallbacks(mediaAutoLaunchRunnable);
+        mediaAutoLaunchWakeGeneration++;
+        mediaAutoLaunchSteeringGeneration = SteeringMediaPlayback.generation();
         mainHandler.postDelayed(mediaAutoLaunchRunnable, 7000);
     }
 
     private void cancelAncillaryWakeTasks() {
+        mediaAutoLaunchWakeGeneration++;
+        SteeringMediaPlayback.cancelPending();
         mainHandler.removeCallbacks(startNowPlayingRunnable);
         mainHandler.removeCallbacks(reassertFloatingBackRunnable);
         mainHandler.removeCallbacks(autoLaunchRunnable);

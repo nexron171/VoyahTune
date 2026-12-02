@@ -124,7 +124,9 @@ public final class SettingsSectionLayouts {
         layout(R.layout.settings_other_engineering_menu)
     };
     private static final Item[] STEERING = {
-        layout(R.layout.settings_steering_intro), layout(R.layout.settings_steering_button_actions)
+        layout(R.layout.settings_steering_intro),
+        layout(R.layout.settings_steering_button_actions),
+        layout(R.layout.settings_steering_media_player)
     };
     private static final Item[] PASSENGER = passengerLayouts();
 

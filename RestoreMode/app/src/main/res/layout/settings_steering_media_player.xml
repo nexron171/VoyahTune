@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginBottom="16dp"
+    android:background="@drawable/settings_card"
+    android:orientation="vertical"
+    android:padding="25dp">
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:includeFontPadding="false"
+        android:text="@string/steering_media_player_title"
+        android:textColor="@color/settings_text"
+        android:textSize="22sp" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="7dp"
+        android:includeFontPadding="false"
+        android:lineSpacingMultiplier="1.45"
+        android:text="@string/steering_media_player_description"
+        android:textColor="#9aaac0"
+        android:textSize="17sp" />
+
+    <Button
+        android:id="@+id/settingsSteeringMediaPlayer"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="14dp"
+        android:minHeight="54dp"
+        android:tag="settings.add"
+        android:text="@string/steering_media_player_disabled"
+        android:textColor="@color/settings_text"
+        android:textSize="@dimen/settings_body_size" />
+</LinearLayout>

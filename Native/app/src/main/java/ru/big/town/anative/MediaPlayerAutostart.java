@@ -13,6 +13,7 @@ import android.os.Handler;
 import android.util.Log;
 
 import java.util.List;
+import java.util.function.Predicate;
 
 /**
  * Restores the last player which had an active media session. The saved package survives reboots;
@@ -82,7 +83,8 @@ final class MediaPlayerAutostart {
                 .getBoolean(KEY_LAST_PLAYER_PLAYING, false);
     }
 
-    static boolean launchLastPlayer(Context context, Handler handler) {
+    static boolean launchLastPlayer(
+            Context context, Handler handler, Predicate<Runnable> mayRequestPlayback) {
         String packageName = lastPlayer(context);
         if (packageName.isEmpty()) {
             Log.i(TAG, "no saved player");
@@ -92,7 +94,7 @@ final class MediaPlayerAutostart {
             Log.i(TAG, "last player was paused — autostart skipped");
             return false;
         }
-        return launchPlayer(context, packageName, 0, handler);
+        return launchPlayer(context, packageName, 0, handler, mayRequestPlayback);
     }
 
     /** Manual widget selection: remember the player, open it and ask it to play. */
@@ -102,11 +104,15 @@ final class MediaPlayerAutostart {
             return false;
         }
         rememberPlaying(context, packageName);
-        return launchPlayer(context, packageName, displayId, handler);
+        return launchPlayer(context, packageName, displayId, handler, retry -> true);
     }
 
     private static boolean launchPlayer(
-            Context context, String packageName, int displayId, Handler handler) {
+            Context context,
+            String packageName,
+            int displayId,
+            Handler handler,
+            Predicate<Runnable> mayRequestPlayback) {
         int targetDisplay = displayId == 1 ? 1 : 0;
         if (packageName.equals(context.getPackageName())) {
             return false;
@@ -117,7 +123,7 @@ final class MediaPlayerAutostart {
         }
         if (isPackageTop(context, packageName, targetDisplay)) {
             Log.i(TAG, "player already foreground: " + packageName);
-            schedulePlayback(context, packageName, handler);
+            schedulePlayback(context, packageName, handler, mayRequestPlayback);
             return false;
         }
         Intent launch = context.getPackageManager().getLaunchIntentForPackage(packageName);
@@ -128,6 +134,10 @@ final class MediaPlayerAutostart {
         launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         ActivityOptions options = ActivityOptions.makeBasic();
         options.setLaunchDisplayId(targetDisplay);
+        if (!mayRequestPlayback.test(
+                () -> launchPlayer(context, packageName, displayId, handler, mayRequestPlayback))) {
+            return false;
+        }
         try {
             context.startActivity(launch, options.toBundle());
         } catch (RuntimeException error) {
@@ -135,7 +145,7 @@ final class MediaPlayerAutostart {
             return false;
         }
         Log.i(TAG, "launched player: " + packageName);
-        schedulePlayback(context, packageName, handler);
+        schedulePlayback(context, packageName, handler, mayRequestPlayback);
         if (handler != null) {
             handler.postDelayed(
                     () ->
@@ -150,9 +160,9 @@ final class MediaPlayerAutostart {
     }
 
     private static void schedulePlayback(
-            Context context, String packageName, Handler handler) {
+            Context context, String packageName, Handler handler, Predicate<Runnable> mayRequestPlayback) {
         if (handler == null) {
-            requestPlayback(context, packageName, null, PLAYBACK_ATTEMPTS);
+            requestPlayback(context, packageName, null, PLAYBACK_ATTEMPTS, mayRequestPlayback);
             return;
         }
         handler.postDelayed(
@@ -161,14 +171,23 @@ final class MediaPlayerAutostart {
                                 context,
                                 packageName,
                                 handler,
-                                PLAYBACK_ATTEMPTS),
+                                PLAYBACK_ATTEMPTS,
+                                mayRequestPlayback),
                 PLAYBACK_CHECK_DELAY_MS);
     }
 
     private static boolean requestPlayback(
-            Context context, String packageName, Handler handler, int attemptsLeft) {
+            Context context,
+            String packageName,
+            Handler handler,
+            int attemptsLeft,
+            Predicate<Runnable> mayRequestPlayback) {
         if (!packageName.equals(lastPlayer(context))) {
             Log.i(TAG, "playback request superseded: " + packageName);
+            return false;
+        }
+        if (!mayRequestPlayback.test(
+                () -> requestPlayback(context, packageName, handler, attemptsLeft, mayRequestPlayback))) {
             return false;
         }
         try {
@@ -205,7 +224,8 @@ final class MediaPlayerAutostart {
                                     context,
                                     packageName,
                                     handler,
-                                    attemptsLeft - 1),
+                                    attemptsLeft - 1,
+                                    mayRequestPlayback),
                     PLAYBACK_RETRY_MS);
             return false;
         }

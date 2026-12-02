@@ -8,13 +8,15 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.drawable.Drawable;
 
+import ru.big.town.common.SteeringMediaSettings;
+
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Enumerates launchable media applications and renders their icons for the card picker. */
-final class MediaSourceCatalog {
+/** Enumerates media applications and renders their icons for the card picker. */
+public final class MediaSourceCatalog {
     private static final String MEDIA_BROWSER_SERVICE = "android.media.browse.MediaBrowserService";
     private static final String LEGACY_MUSIC_PLAYER = "android.intent.action.MUSIC_PLAYER";
     private static final int ICON_SIZE_PX = 128;
@@ -36,6 +38,22 @@ final class MediaSourceCatalog {
             "com.pateo");
 
     private MediaSourceCatalog() {}
+
+    public static Map<String, String> installedMediaApps(Context context) {
+        PackageManager packageManager = context.getPackageManager();
+        Map<String, String> labels = new LinkedHashMap<>();
+        for (ResolveInfo service : SteeringMediaSettings.accessibleBrowserServices(packageManager, null)) {
+            String packageName = service.serviceInfo.packageName;
+            if (!isHidden(packageName, context.getPackageName())) {
+                labels.putIfAbsent(packageName, service.loadLabel(packageManager).toString());
+            }
+        }
+        Map<String, String> orderedLabels = new LinkedHashMap<>();
+        for (String packageName : order(new ArrayList<>(labels.keySet()), labels)) {
+            orderedLabels.put(packageName, labels.get(packageName));
+        }
+        return orderedLabels;
+    }
 
     /** Blocking enumeration; call from a worker thread. */
     static List<MediaSource> load(Context context, Map<String, Bitmap> iconCache) {
@@ -115,13 +133,7 @@ final class MediaSourceCatalog {
 
     private static Map<String, String> candidates(
             Context context, PackageManager packageManager) {
-        Map<String, String> labels = new LinkedHashMap<>();
-        collectActivities(
-                packageManager,
-                new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_MUSIC),
-                labels);
-        collectActivities(packageManager, new Intent(LEGACY_MUSIC_PLAYER), labels);
-        collectServices(packageManager, new Intent(MEDIA_BROWSER_SERVICE), labels);
+        Map<String, String> labels = declaredMediaApps(packageManager);
         if (labels.isEmpty()) {
             // Some players do not advertise a media category. Keep the picker usable anyway.
             collectActivities(
@@ -137,6 +149,17 @@ final class MediaSourceCatalog {
                                 isHidden(packageName, ownPackage)
                                         || packageManager.getLaunchIntentForPackage(packageName)
                                                 == null);
+        return labels;
+    }
+
+    private static Map<String, String> declaredMediaApps(PackageManager packageManager) {
+        Map<String, String> labels = new LinkedHashMap<>();
+        collectActivities(
+                packageManager,
+                new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_MUSIC),
+                labels);
+        collectActivities(packageManager, new Intent(LEGACY_MUSIC_PLAYER), labels);
+        collectServices(packageManager, new Intent(MEDIA_BROWSER_SERVICE), labels);
         return labels;
     }
 

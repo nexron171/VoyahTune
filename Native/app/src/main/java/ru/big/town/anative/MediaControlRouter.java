@@ -96,8 +96,29 @@ final class MediaControlRouter {
                     (MediaSessionManager) context.getSystemService(Context.MEDIA_SESSION_SERVICE);
             if (msm == null) return nativeFallback(command, "", MediaControlPolicy.STATE_UNKNOWN);
             List<MediaController> controllers = msm.getActiveSessions(null);
+            boolean routingCurrentSteeringSession = false;
+            if (controllers != null && command == MediaControlPolicy.Command.PLAY_PAUSE) {
+                String playerPackage = SteeringMediaPlayback.selectedPackage(context);
+                if (!playerPackage.isEmpty()) {
+                    List<MediaController> current = new ArrayList<>();
+                    for (MediaController controller : controllers) {
+                        if (SteeringMediaPlayback.isCurrentSession(controller)) {
+                            current.add(controller);
+                        }
+                    }
+                    if (!current.isEmpty()) {
+                        routingCurrentSteeringSession = true;
+                        controllers = current;
+                    } else if (SteeringMediaPlayback.request(context, playerPackage)) {
+                        return new Result(ROUTE_DIRECT, 0, playerPackage, MediaControlPolicy.STATE_UNKNOWN);
+                    }
+                }
+            }
             if (controllers == null) controllers = Collections.emptyList();
             MediaController target = selectController(controllers);
+            if (routingCurrentSteeringSession && target != null) {
+                SteeringMediaPlayback.cancelPendingUnlessPackage(safePackage(target));
+            }
             if (command == MediaControlPolicy.Command.PLAY_ONLY) {
                 List<MediaControlPolicy.Candidate> sessions = new ArrayList<>();
                 for (MediaController controller : controllers)

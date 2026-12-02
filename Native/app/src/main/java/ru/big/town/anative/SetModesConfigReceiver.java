@@ -4,12 +4,14 @@ import android.app.ActivityManager;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.provider.Settings;
 import android.util.Log;
 
 import ru.big.town.common.ClusterNavigationSettings;
 import ru.big.town.common.DockIconStyle;
 import ru.big.town.common.NavigationAudioSettings;
+import ru.big.town.common.SteeringMediaSettings;
 
 import java.lang.reflect.Method;
 
@@ -25,6 +27,15 @@ public class SetModesConfigReceiver extends BroadcastReceiver {
 
         String action = intent.getAction();
         if ("ru.big.town.anative.STEER_CONFIG".equals(action)) {
+            if (intent.hasExtra(SteeringMediaSettings.PLAYER_PACKAGE)) {
+                SharedPreferences preferences =
+                        context.getSharedPreferences("NativePrefs", Context.MODE_PRIVATE);
+                String playerPackage = intent.getStringExtra(SteeringMediaSettings.PLAYER_PACKAGE);
+                if (!SteeringMediaPlayback.selectedPackage(context).equals(playerPackage)) {
+                    preferences.edit().putString(SteeringMediaSettings.PLAYER_PACKAGE, playerPackage).apply();
+                    SteeringMediaPlayback.cancelPendingUnlessPackage(playerPackage);
+                }
+            }
             String notificationKey = ru.big.town.common.ActionNotificationSettings.ENABLED;
             if (intent.hasExtra(notificationKey)) {
                 context.getSharedPreferences("NativePrefs", Context.MODE_PRIVATE)
