@@ -54,6 +54,7 @@ export VOYAH_MINIMUM_INSTALLER_VERSION=$(python3 -c 'import json; print(json.loa
 | Только единый payload | `./make_release.sh 4.5.0 --payload --minimum-installer-version $VOYAH_MINIMUM_INSTALLER_VERSION --minimum-ota-version 4.5.0` |
 | Только единый payload в Linux-контейнере | `./build_in_container.sh 4.5.0 --payload --minimum-installer-version $VOYAH_MINIMUM_INSTALLER_VERSION --minimum-ota-version 4.5.0` |
 | Payload и GUI macOS | `./make_release.sh 4.5.0 --mac --minimum-installer-version $VOYAH_MINIMUM_INSTALLER_VERSION --minimum-ota-version 4.5.0` |
+| Payload и Android Installer | `./make_release.sh 4.5.0 --android --minimum-installer-version $VOYAH_MINIMUM_INSTALLER_VERSION --minimum-ota-version 4.5.0` |
 | Payload и стандартный набор GUI | `./make_release.sh 4.5.0 --installers --minimum-installer-version $VOYAH_MINIMUM_INSTALLER_VERSION --minimum-ota-version 4.5.0` |
 | Только GUI macOS | `./Installer/scripts/build-all-macos.sh --mac` |
 
@@ -64,9 +65,9 @@ export VOYAH_MINIMUM_INSTALLER_VERSION=$(python3 -c 'import json; print(json.loa
 релиза с новой службой. Для последующих совместимых релизов сохраняйте прежний
 подтверждённый минимум; не подставляйте новый номер автоматически.
 
-`--installers` выбирает macOS Universal, Windows x86/x64/ARM64 и Linux amd64.
-Без `--installers` флаги `--mac`, `--windows`, `--linux` выбирают
-платформы; `--windows-arch x64|x86|arm64` ограничивает Windows одной архитектурой.
+`--installers` выбирает macOS Universal, Windows x86/x64/ARM64, Linux amd64 и Android.
+Флаги `--mac`, `--windows`, `--linux`, `--android` можно комбинировать для выбора
+платформ. `--windows-arch x64|x86|arm64` ограничивает Windows одной архитектурой.
 `--payload` нельзя совмещать с платформенными флагами. Запуск Windows GUI проверяется
 отдельно от кросс-сборки. Linux требует X11/XWayland и glibc Ubuntu 22.04.
 
@@ -74,7 +75,14 @@ Payload и GUI имеют независимые версии. Изменени�
 поддерживаемого recipe обычно требуют только нового payload. GUI пересобирается при
 изменении его поведения, встроенных ресурсов или поддерживаемого контракта.
 ADB и небольшой remover входят в GUI; payload скачивается или импортируется отдельно.
-`--offline-bundle` добавляет выбранный payload в установщик.
+`--offline-bundle` добавляет выбранный payload в desktop-установщики. Android Installer
+открывает payload из каталога или из локального ZIP.
+
+Android и desktop используют `versions.json.installer`. Сведения о
+`VoyahTune-Installer-INSTALLER_VERSION-android.apk` записываются в `release.json` и `SHA256SUMS`.
+При отдельном `--android` результат попадает в каталог
+`Releases/dist/VoyahTune-Installer-INSTALLER_VERSION-android/`, а при совместной сборке
+с desktop — в общий каталог установщиков.
 
 ## 2. Один раз подготовить окружение
 
@@ -101,7 +109,7 @@ ADB и небольшой remover входят в GUI; payload скачивае�
 - Go 1.23+ для единого загрузчика `Packaging/new/`;
 - JDK 21;
 - Android SDK с Command-line Tools. Gradle отдельно не нужен: проекты используют
-  свои `gradlew` и закреплённый Gradle 8.13.
+  свои `gradlew`.
 
 На macOS сначала установите Xcode Command Line Tools:
 
@@ -126,6 +134,11 @@ Android API 36 нужен приложению RunYN; Native/RestoreMode исп�
 Если SDK расположен иначе, укажите свой путь. В Linux задайте путь установленного
 JDK 21 в `JAVA_HOME` и SDK в `ANDROID_HOME`; `/usr/libexec/java_home` — только macOS.
 Сохраните переменные в конфигурации shell для следующих запусков терминала.
+
+Для Android Installer дополнительно нужны JDK 25+, SDK API 37.0, build-tools 36.0.0,
+NDK 28.2.13676358 и Rust-цели `aarch64-linux-android`, `x86_64-linux-android`.
+Укажите путь к этому JDK в `VOYAH_ANDROID_JAVA_HOME`. Остальные Android-проекты
+продолжают использовать `JAVA_HOME` с JDK 21. [Сборка Android Installer](../Installer/BUILDING.md#android-installer).
 
 Вместо `ANDROID_HOME` Gradle может читать `sdk.dir=/абсолютный/путь/к/sdk` из
 `local.properties` — по одному в каждом из четырёх проектов: `Native`, `RestoreMode`,
@@ -261,14 +274,16 @@ Gradle-проектов с NDK в образе и останавливается
 каталог попадает в контейнер вместе с остальными файлами, `DIPLAY_AUTH_ASSETS_DIR`
 в контейнер не передаётся.
 
-Этот образ не собирает GUI: macOS, Windows и Linux-установщики по-прежнему собирает
-macOS-оркестратор из раздела 2.4.
+В контейнере можно добавить `--android` вместо `--payload`. Для этой платформы образ
+содержит JDK 25 и монтирует настройки SDK для `Installer/android`. macOS, Windows
+и Linux-установщики собирает macOS-оркестратор из раздела 2.4.
 
 ### 2.6. Что переносить на другой компьютер
 
 Кроме checkout, сохраните **действующий** `~/.android/debug.keystore`.
-Сейчас release-сборки Native и RestoreMode используют debug signing config.
-Без этого файла новый компьютер сгенерирует другой ключ.
+Release-сборки Native, RestoreMode и Android Installer используют общий debug signing config.
+Для Android Installer сборка требует действующий ключ и перед включением APK в выпуск
+сравнивает его сертификат с сертификатами Native и RestoreMode из этого payload.
 Фактическую подпись собранного payload проверяет `build_in_container.sh`; вручную —
 сравнением `apksigner verify --print-certs` у APK из payload с отпечатком сертификата из
 `keytool -list -v -keystore ~/.android/debug.keystore -storepass android`.

@@ -1,7 +1,7 @@
 # VoyahTune Installer
 
-GUI на Tauri/Svelte напрямую использует Rust-движок. Пользовательского CLI и sidecar
-нет. Установщик выпускается отдельно от релизов VoyahTune.
+Desktop GUI на Tauri/Svelte и нативное Android-приложение используют общий Rust-движок.
+Пользовательского CLI и sidecar нет. Установщик выпускается отдельно от релизов VoyahTune.
 Проверки на fake ADB не заменяют испытания на автомобиле.
 
 Все шаги QNX при установке и удалении необязательны: восстановление звука
@@ -75,6 +75,7 @@ Frida и JS-агенты и размещает native/Java runtime. Перед �
   прежние пути импорта моделей экспортируют типы из `release-core`.
 - `crates/installer-build/`: утилита разработчика для payload/host verification и сборки.
 - `desktop/`: интерфейс, прямые Tauri commands и события библиотеки.
+- `android/`: нативный интерфейс Android, USB-ADB и JNI-адаптер общего Rust-движка.
 - `tests/fixture-driver.rs`: внутренний адаптер fake ADB, не включается в GUI и требует `VOYAH_FAKE_ROOT`.
 
 [Контракты](../Docs/installer-protocol.md) · [Архитектура](../Docs/installer-architecture.md) ·
@@ -97,9 +98,9 @@ VOYAH_TEST_PAYLOAD="$PWD/Releases/build/installer-payload-4.5.0" python3 Install
 python3 Installer/tests/test_release.py
 ```
 
-Готовые APK, payload и GUI хранятся в игнорируемом `Releases/`. Первая команда
-не собирает GUI, вторая не собирает Android. Windows/Linux выбираются отдельными
-платформенными флагами. Номер 4.5.0 в примере условный; минимальная OTA-версия
+Готовые релизы хранятся в игнорируемом `Releases/`. Платформы выбираются в
+`make_release.sh` флагами `--mac`, `--windows`, `--linux`, `--android`.
+`--installers` включает все платформы. Номер 4.5.0 в примере условный; минимальная OTA-версия
 определяется совместимостью root-службы. Общий GUI собирается без флага профиля.
 Подписанные metadata APK формируются общим сборщиком по [контракту payload](../Docs/installer-payload.md).
 Запуск Windows GUI проверяется отдельно от кросс-сборки; результаты прежних испытаний на автомобиле описаны

@@ -33,7 +33,7 @@ Native/RestoreMode общие, RunYN входит в архив с услови�
 
 `./make_release.sh VERSION --minimum-installer-version INSTALLER_MIN_VERSION --minimum-ota-version OTA_BASE_VERSION --mac` сохраняется как обёртка: собирает payload ZIP и отдельно
 macOS GUI ZIP в `Releases/dist/VoyahTune-Installer-1.8.2/`. `--installers` по умолчанию
-выбирает macOS Universal, Windows x86/x64/ARM64 и Linux amd64.
+выбирает macOS Universal, Windows x86/x64/ARM64, Linux amd64 и Android.
 Для одной macOS используйте `--mac`.
 Подробности и публикация: [Docs/releasing.md](../Docs/releasing.md).
 
@@ -43,7 +43,7 @@ macOS GUI ZIP в `Releases/dist/VoyahTune-Installer-1.8.2/`. `--installers` по
 проверенный ZIP payload и самостоятельные GUI. Результаты разделены:
 `Releases/dist/payload_VERSION.zip` и `Releases/dist/VoyahTune-Installer-INSTALLER_VERSION/`.
 
-Флаги `--mac`, `--windows`, `--linux` выбирают платформы и могут сочетаться.
+Флаги `--mac`, `--windows`, `--linux`, `--android` выбирают платформы и могут сочетаться.
 В `make_release.sh` они включают режим установщиков без отдельного `--installers`:
 
 ```sh
@@ -52,8 +52,8 @@ macOS GUI ZIP в `Releases/dist/VoyahTune-Installer-1.8.2/`. `--installers` по
 ./Installer/scripts/build-all-macos.sh --mac --payload Releases/build/installer-payload-4.5.0
 ```
 
-`--installers` собирает macOS Universal ARM64+x86-64, Windows x86/x64/ARM64
-и Linux amd64. `--windows` собирает все три Windows-архитектуры;
+`--installers` собирает macOS Universal ARM64+x86-64, Windows x86/x64/ARM64,
+Linux amd64 и Android. `--windows` собирает все три Windows-архитектуры;
 `--windows-arch x64|x86|arm64` выбирает одну. Linux можно собрать отдельно через
 `--linux`. Для `--mac` Docker/Colima не нужны:
 они не проверяются и не запускаются. Повторный выпуск той же версии перезаписывает
@@ -95,6 +95,44 @@ macos-universal.tar.gz, windows-x64.exe, windows-x86.exe, windows-arm64.exe и b
 нужны cargo-xwin и target x86_64-pc-windows-msvc. На Apple Silicon включите Rosetta
 в Colima (VZ) и подготовьте закреплённый linuxdeploy, описанный ниже. Скрипт не
 создаёт отсутствующие контейнеры и не пересобирает их образы автоматически.
+
+## Android Installer
+
+Проект находится в `Installer/android/` и использует общий Rust workspace. Gradle
+вызывает Cargo для нужных ABI и подставляет `versionName` из `versions.json.installer`.
+`versionCode` растёт вместе с `major.minor.patch`. Пакет релиза — `ru.voyahtune.installer`,
+пакет debug — `ru.voyahtune.installer.debug`.
+
+На хосте macOS или Linux установите JDK 25+, Android SDK API 37.0, build-tools 36.0.0,
+NDK 28.2.13676358 и обе Android-цели Rust. Для debug используется `arm64-v8a`,
+для release — `arm64-v8a` и `x86_64`. Минимум на устройстве — Android 8 (API 26).
+
+```sh
+sdkmanager "platforms;android-37.0" "build-tools;36.0.0" "ndk;28.2.13676358"
+rustup target add --toolchain 1.98.1 aarch64-linux-android x86_64-linux-android
+(cd Installer/android && JAVA_HOME="$VOYAH_ANDROID_JAVA_HOME" ./gradlew testDebugUnitTest assembleDebug)
+```
+
+Для самостоятельной сборки подписанного APK задайте `ANDROID_HOME` и
+`VOYAH_ANDROID_JAVA_HOME` и выполните из корня:
+
+```sh
+INSTALLER_VERSION=$(python3 -c 'import json; print(json.load(open("versions.json"))["installer"])')
+python3 Installer/scripts/build-android.py \
+  --output "Releases/build/VoyahTune-Installer-$INSTALLER_VERSION-android.apk"
+```
+
+Для релиза используется действующий `~/.android/debug.keystore` Native и RestoreMode.
+Gradle проверяет его наличие перед release-сборкой. `make_release.sh` также проверяет
+подпись Android APK и совпадение сертификата с обоими APK из собираемого payload.
+Отдельный `--android` сохраняет результат в каталоге установщиков с суффиксом `-android`.
+
+Для инструментальных проверок на ARM64-эмуляторе соберите `assembleDebugAndroidTest`.
+Сценарии мастера используют проверенный ZIP в `cache/installer-test.zip` приложения
+`ru.voyahtune.installer.debug`. Для полного сценария установки и удаления запустите
+`Installer/tests/android_fake_adb_bridge.py` с `VOYAH_TEST_PAYLOAD`, `VOYAH_MOCK_PORT`
+и временным `VOYAH_MOCK_TOKEN`. Предоставьте доступ через `adb reverse` и передайте
+порт и токен runner как `fakeAdbPort` и `fakeAdbToken`.
 
 ## Подготовка Colima и контейнеров с нуля
 
