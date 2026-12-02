@@ -11,8 +11,8 @@ import android.content.SharedPreferences;
 import android.os.Looper;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.Button;
 import android.widget.EditText;
-import android.widget.ListView;
 
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
@@ -27,10 +27,10 @@ import org.robolectric.annotation.LooperMode;
 import org.robolectric.shadows.ShadowDialog;
 
 import ru.big.town.restoremode.R;
-import ru.big.town.restoremode.vehicle.steering.SteeringActions;
 import ru.big.town.restoremode.voice.commands.VoiceCommands;
 import ru.big.town.restoremode.voice.commands.VoiceCustomCommandStore;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 
 @RunWith(RobolectricTestRunner.class)
@@ -60,8 +60,8 @@ public class VoiceCustomCommandsSectionTest {
                             editor.findViewById(android.R.id.content)
                                     .findViewWithTag("customVoice:phrase"))
                     .setText("едем домой");
-            pickAction(editor, "headlights:parking");
-            pickAction(editor, "drive:COMFORT");
+            pickAction(editor, "Фары: габариты");
+            pickAction(editor, "Режим езды: Comf");
             View content = editor.findViewById(android.R.id.content);
             findByDescription(content, "Поднять действие 2").performClick();
             assertTrue(editor.getButton(DialogInterface.BUTTON_POSITIVE).isEnabled());
@@ -87,25 +87,22 @@ public class VoiceCustomCommandsSectionTest {
         }
     }
 
-    private static void pickAction(AlertDialog editor, String id) {
+    private static void pickAction(AlertDialog editor, String label) {
         editor.findViewById(android.R.id.content)
                 .findViewWithTag("customVoice:addAction")
                 .performClick();
         AlertDialog picker = (AlertDialog) ShadowDialog.getLatestDialog();
-        ListView list = picker.getListView();
-        String label =
-                SteeringActions.ALL.stream()
-                        .filter(action -> action.id.equals(id))
-                        .findFirst()
-                        .orElseThrow()
-                        .label;
-        for (int index = 0; index < list.getAdapter().getCount(); index++) {
-            if (label.equals(list.getAdapter().getItem(index))) {
-                list.performItemClick(null, index, index);
+        ArrayList<View> matches = new ArrayList<>();
+        picker.getWindow()
+                .getDecorView()
+                .findViewsWithText(matches, label, View.FIND_VIEWS_WITH_TEXT);
+        for (View match : matches) {
+            if (match instanceof Button && label.contentEquals(((Button) match).getText())) {
+                assertTrue(match.performClick());
                 return;
             }
         }
-        throw new AssertionError("Action is not available: " + id);
+        throw new AssertionError("Action is not available: " + label);
     }
 
     private static View findByDescription(View view, String description) {

@@ -1,31 +1,112 @@
 package ru.big.town.restoremode.settings.ui.dialogs;
 
+import static android.view.ViewGroup.LayoutParams.MATCH_PARENT;
+import static android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
+
 import android.content.Context;
 import android.content.DialogInterface;
 import android.content.SharedPreferences;
 import android.graphics.Color;
+import android.graphics.Typeface;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.LayoutInflater;
 import android.view.View;
+import android.view.Window;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import androidx.appcompat.app.AlertDialog;
+
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import com.google.android.material.snackbar.Snackbar;
+
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Consumer;
 
 import ru.big.town.common.ClusterAppAction;
 import ru.big.town.common.VehiclePlatform;
 import ru.big.town.restoremode.R;
 import ru.big.town.restoremode.apps.split.SplitStore;
+import ru.big.town.restoremode.carplay.CarPlayFeature;
+import ru.big.town.restoremode.settings.ui.layout.SettingsComponents;
+import ru.big.town.restoremode.settings.ui.layout.SettingsGrid;
 import ru.big.town.restoremode.vehicle.steering.SteeringActions;
 import ru.big.town.restoremode.vehicle.steering.SteeringCanCommandPolicy;
 import ru.big.town.restoremode.widgets.dials.DialWidgetStore;
 
-import java.util.List;
-import java.util.function.Consumer;
-
 public final class SettingsActionPicker {
+    private static final int MAX_DIALOG_WIDTH_DP = 960;
+    private static final int WINDOW_MARGIN_DP = 32;
+
+    private enum ActionGroup {
+        APPS("Приложения и экраны"),
+        COMFORT("Обогрев и комфорт"),
+        DRIVE("Режимы езды"),
+        ENERGY("Энергорежимы"),
+        REGENERATION("Рекуперация"),
+        LIGHTS("Освещение"),
+        VEHICLE("Режимы и обслуживание автомобиля"),
+        CONNECTIONS("Связь"),
+        SYSTEM("Системные действия");
+
+        private final String title;
+
+        ActionGroup(String title) {
+            this.title = title;
+        }
+
+        private static ActionGroup forAction(String id) {
+            switch (id.split(":", 2)[0]) {
+                case "open_voyahtune":
+                case "open_carplay":
+                    return APPS;
+                case "wheel_heat":
+                case "seat":
+                    return COMFORT;
+                case "drive":
+                    return DRIVE;
+                case "energy":
+                case "toggle_forced_ev":
+                    return ENERGY;
+                case "recycle":
+                    return REGENERATION;
+                case "toggle_headlights":
+                case "toggle_headlights_auto":
+                case "toggle_headlights_parking_auto":
+                case "headlights":
+                case "rear_fog":
+                    return LIGHTS;
+                case "toggle_suspension_maintenance":
+                case "wiper_maintenance":
+                case "toggle_pedestrian_sound":
+                case "wash":
+                    return VEHICLE;
+                case "hotspot":
+                    return CONNECTIONS;
+                default:
+                    return SYSTEM;
+            }
+        }
+    }
+
+    private static final class ActionChoice {
+        private final String label;
+        private final Runnable select;
+
+        private ActionChoice(String label, Runnable select) {
+            this.label = label;
+            this.select = select;
+        }
+    }
+
     private final Context context;
     private final SharedPreferences preferences;
     private final View anchor;
@@ -51,56 +132,97 @@ public final class SettingsActionPicker {
     }
 
     private void pick() {
-        List<SteeringActions.Action> actions = new java.util.ArrayList<>(SteeringActions.ALL);
-        if (!ru.big.town.restoremode.carplay.CarPlayFeature.isEnabled(context)) {
-            actions.removeIf(action -> "open_carplay".equals(action.id));
+        SettingsComponents components = new SettingsComponents(context);
+        LinearLayout content = components.column();
+        int inset = components.dp(24);
+        content.setPadding(inset, components.dp(12), inset, inset);
+        ScrollView scroll = new ScrollView(context);
+        scroll.addView(content, new ScrollView.LayoutParams(MATCH_PARENT, WRAP_CONTENT));
+
+        AlertDialog dialog =
+                new MaterialAlertDialogBuilder(context, R.style.SettingsDialog)
+                        .setTitle("Добавить действие")
+                        .setView(scroll)
+                        .setNegativeButton("Отмена", null)
+                        .create();
+        LayoutInflater inflater = LayoutInflater.from(dialog.getContext());
+        for (Map.Entry<ActionGroup, List<ActionChoice>> group : actionChoices().entrySet()) {
+            if (group.getValue().isEmpty()) {
+                continue;
+            }
+            TextView heading =
+                    components.text(group.getKey().title, 22, context.getColor(R.color.settings_accent));
+            heading.setTypeface(heading.getTypeface(), Typeface.BOLD);
+            heading.setAccessibilityHeading(true);
+            LinearLayout.LayoutParams headingLayout =
+                    new LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT);
+            headingLayout.topMargin = content.getChildCount() == 0 ? 0 : components.dp(24);
+            headingLayout.bottomMargin = components.dp(12);
+            content.addView(heading, headingLayout);
+
+            SettingsGrid grid =
+                    (SettingsGrid) inflater.inflate(R.layout.dialog_action_picker_grid, content, false);
+            for (ActionChoice choice : group.getValue()) {
+                Button card =
+                        (Button) inflater.inflate(R.layout.dialog_action_picker_card, grid, false);
+                card.setText(choice.label);
+                card.setOnClickListener(
+                        view -> {
+                            dialog.dismiss();
+                            choice.select.run();
+                        });
+                grid.addView(card);
+            }
+            content.addView(grid);
         }
-        final int staticCount = actions.size();
-        final CharSequence[] labels = new CharSequence[staticCount + 5];
-        for (int i = 0; i < staticCount; i++) {
-            labels[i] = actions.get(i).label;
+
+        dialog.show();
+        Window window = dialog.getWindow();
+        int availableWidth =
+                context.getResources().getConfiguration().screenWidthDp - WINDOW_MARGIN_DP;
+        if (window != null && availableWidth > 0) {
+            window.setLayout(
+                    components.dp(Math.min(MAX_DIALOG_WIDTH_DP, availableWidth)), WRAP_CONTENT);
         }
-        labels[staticCount] = "Открыть сплит…";
-        labels[staticCount + 1] = "Открыть приложение…";
-        labels[staticCount + 2] = "Открыть приложение на приборной панели…";
-        labels[staticCount + 3] = "Набрать номер…";
-        labels[staticCount + 4] = "Своя CAN-команда…";
-        new com.google.android.material.dialog.MaterialAlertDialogBuilder(
-                        context, R.style.SettingsDialog)
-                .setTitle("Добавить действие")
-                .setItems(
-                        labels,
-                        (d, which) -> {
-                            if (which < staticCount) {
-                                String action = actions.get(which).id;
-                                if ("open_carplay".equals(action)
-                                        && !ru.big.town.restoremode.carplay.CarPlayFeature
-                                                .isEnabled(context)) {
-                                    return;
-                                }
-                                onPicked.accept(action);
-                            } else if (which == staticCount) {
-                                pickSplit();
-                            } else if (which == staticCount + 1) {
-                                pickApp();
-                            } else if (which == staticCount + 2) {
-                                SettingsAppPicker.showExternal(
-                                        context,
-                                        "Приложение на приборной панели",
-                                        (packageName, label) ->
-                                                pickClusterPlacement(
-                                                        context,
-                                                        VehiclePlatform.current(),
-                                                        packageName,
-                                                        onPicked));
-                            } else if (which == staticCount + 3) {
-                                pickDial();
-                            } else {
-                                pickCanCommand();
-                            }
-                        })
-                .setNegativeButton("Отмена", null)
-                .show();
+    }
+
+    private Map<ActionGroup, List<ActionChoice>> actionChoices() {
+        Map<ActionGroup, List<ActionChoice>> groups = new EnumMap<>(ActionGroup.class);
+        for (ActionGroup group : ActionGroup.values()) {
+            groups.put(group, new ArrayList<>());
+        }
+        for (SteeringActions.Action action : SteeringActions.ALL) {
+            if (isAvailable(action.id)) {
+                groups.get(ActionGroup.forAction(action.id))
+                        .add(new ActionChoice(action.label, () -> selectAction(action.id)));
+            }
+        }
+        List<ActionChoice> apps = groups.get(ActionGroup.APPS);
+        apps.add(new ActionChoice("Открыть сплит…", this::pickSplit));
+        apps.add(new ActionChoice("Открыть приложение…", this::pickApp));
+        apps.add(new ActionChoice("Открыть приложение на приборной панели…", this::pickClusterApp));
+        groups.get(ActionGroup.CONNECTIONS).add(new ActionChoice("Набрать номер…", this::pickDial));
+        groups.get(ActionGroup.SYSTEM).add(new ActionChoice("Своя CAN-команда…", this::pickCanCommand));
+        return groups;
+    }
+
+    private boolean isAvailable(String id) {
+        return !"open_carplay".equals(id) || CarPlayFeature.isEnabled(context);
+    }
+
+    private void selectAction(String id) {
+        if (isAvailable(id)) {
+            onPicked.accept(id);
+        }
+    }
+
+    private void pickClusterApp() {
+        SettingsAppPicker.showExternal(
+                context,
+                "Приложение на приборной панели",
+                (packageName, label) ->
+                        pickClusterPlacement(
+                                context, VehiclePlatform.current(), packageName, onPicked));
     }
 
     static void pickClusterPlacement(
@@ -112,7 +234,7 @@ public final class SettingsActionPicker {
             onPicked.accept(ClusterAppAction.Placement.MEDIA.actionFor(packageName));
             return;
         }
-        new com.google.android.material.dialog.MaterialAlertDialogBuilder(
+        new MaterialAlertDialogBuilder(
                         context, R.style.SettingsDialog)
                 .setTitle("Где открыть приложение?")
                 .setItems(
@@ -131,10 +253,7 @@ public final class SettingsActionPicker {
     private void pickDial() {
         List<DialWidgetStore.Entry> entries = DialWidgetStore.load(preferences);
         if (entries.isEmpty()) {
-            android.widget.Toast.makeText(
-                            context,
-                            "Сначала создайте карточку набора номера",
-                            android.widget.Toast.LENGTH_SHORT)
+            Toast.makeText(context, "Сначала создайте карточку набора номера", Toast.LENGTH_SHORT)
                     .show();
             return;
         }
@@ -143,7 +262,7 @@ public final class SettingsActionPicker {
             DialWidgetStore.Entry entry = entries.get(i);
             labels[i] = (entry.name.isEmpty() ? "Без имени" : entry.name) + " — " + entry.number;
         }
-        new com.google.android.material.dialog.MaterialAlertDialogBuilder(
+        new MaterialAlertDialogBuilder(
                         context, R.style.SettingsDialog)
                 .setTitle("Выбрать номер")
                 .setItems(
@@ -162,34 +281,34 @@ public final class SettingsActionPicker {
     }
 
     private void pickSplit() {
-        final java.util.List<SplitStore.Preset> all = SplitStore.load(preferences);
-        final java.util.List<Integer> readyIdx = new java.util.ArrayList<>();
-        final java.util.List<CharSequence> labels = new java.util.ArrayList<>();
-        for (int i = 0; i < all.size(); i++) {
-            SplitStore.Preset preset = all.get(i);
+        List<SplitStore.Preset> presets = SplitStore.load(preferences);
+        List<Integer> readyIndexes = new ArrayList<>();
+        List<CharSequence> labels = new ArrayList<>();
+        for (int index = 0; index < presets.size(); index++) {
+            SplitStore.Preset preset = presets.get(index);
             if (preset.ready()) {
-                readyIdx.add(i);
+                readyIndexes.add(index);
                 labels.add(
                         (preset.ll.isEmpty() ? preset.l : preset.ll)
                                 + "  /  "
                                 + (preset.rl.isEmpty() ? preset.r : preset.rl));
             }
         }
-        if (readyIdx.isEmpty()) {
-            com.google.android.material.snackbar.Snackbar.make(
+        if (readyIndexes.isEmpty()) {
+            Snackbar.make(
                             anchor,
                             "Нет готовых сплитов — сначала настройте сплит в «Приложения и "
                                     + "разделение экрана»",
-                            com.google.android.material.snackbar.Snackbar.LENGTH_LONG)
+                            Snackbar.LENGTH_LONG)
                     .show();
             return;
         }
-        new com.google.android.material.dialog.MaterialAlertDialogBuilder(
+        new MaterialAlertDialogBuilder(
                         context, R.style.SettingsDialog)
                 .setTitle("Открыть сплит")
                 .setItems(
                         labels.toArray(new CharSequence[0]),
-                        (d, which) -> onPicked.accept("split:" + readyIdx.get(which)))
+                        (dialog, which) -> onPicked.accept("split:" + readyIndexes.get(which)))
                 .setNegativeButton("Отмена", null)
                 .show();
     }
@@ -208,7 +327,7 @@ public final class SettingsActionPicker {
         EditText editor = content.findViewById(R.id.steerCanCommandInput);
         TextView error = content.findViewById(R.id.steerCanCommandError);
         AlertDialog dialog =
-                new com.google.android.material.dialog.MaterialAlertDialogBuilder(
+                new MaterialAlertDialogBuilder(
                                 context, R.style.SettingsDialog)
                         .setTitle("Своя CAN-команда")
                         .setView(content)
@@ -288,10 +407,10 @@ public final class SettingsActionPicker {
         }
         if (id.startsWith("split:")) {
             try {
-                int n = Integer.parseInt(id.substring("split:".length()));
-                java.util.List<SplitStore.Preset> all = SplitStore.load(preferences);
-                if (n >= 0 && n < all.size()) {
-                    SplitStore.Preset preset = all.get(n);
+                int index = Integer.parseInt(id.substring("split:".length()));
+                List<SplitStore.Preset> presets = SplitStore.load(preferences);
+                if (index >= 0 && index < presets.size()) {
+                    SplitStore.Preset preset = presets.get(index);
                     return "Сплит: "
                             + (preset.ll.isEmpty() ? preset.l : preset.ll)
                             + " / "

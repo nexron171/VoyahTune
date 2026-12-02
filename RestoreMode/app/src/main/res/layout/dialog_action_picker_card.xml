@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<com.google.android.material.button.MaterialButton
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    style="@style/Widget.Material3.Button.OutlinedButton"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:fontFamily="@font/settings_arimo"
+    android:gravity="start|center_vertical"
+    android:insetTop="0dp"
+    android:insetBottom="0dp"
+    android:minHeight="68dp"
+    android:paddingStart="18dp"
+    android:paddingTop="14dp"
+    android:paddingEnd="18dp"
+    android:paddingBottom="14dp"
+    android:singleLine="false"
+    android:textAllCaps="false"
+    android:textColor="@color/settings_text"
+    android:textSize="@dimen/settings_heading_size"
+    app:backgroundTint="@color/settings_inset"
+    app:cornerRadius="@dimen/settings_control_radius"
+    app:strokeColor="@color/settings_border" />
