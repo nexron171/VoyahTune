@@ -27,6 +27,11 @@ pub fn plan_with_events(
     dns: Dns,
     events: Events,
 ) -> Result<Plan> {
+    let adb = Adb::new(adb_path, events)?.with_device(serial)?;
+    plan_with_adb(&adb, payload, action, dns)
+}
+
+pub fn plan_with_adb(adb: &Adb, payload: &Payload, action: Action, dns: Dns) -> Result<Plan> {
     if action != Action::Remove && payload.manifest.removal_only {
         return Err(crate::Error::new(
             "PAYLOAD_REQUIRED",
@@ -34,19 +39,18 @@ pub fn plan_with_events(
         ));
     }
     payload.verify()?;
-    let adb = Adb::new(adb_path, events)?.with_device(serial)?;
     adb.require_single()?;
     for args in [&["root"][..], &["wait-for-device"][..], &["root"][..]] {
         let _ = adb.run(args, None, Duration::from_secs(20));
     }
     let mut plan = plans::plan(
-        inventory::diagnose(&adb, payload, action),
+        inventory::diagnose(adb, payload, action),
         payload,
         action,
         dns,
     )?;
     if action == Action::Install {
-        match vehicle_options::available(&adb) {
+        match vehicle_options::available(adb) {
             Ok(available) => plan.oem_options_available = available,
             Err(error) => plan.warnings.push(format!(
                 "Дополнительные настройки автомобиля недоступны: {}",

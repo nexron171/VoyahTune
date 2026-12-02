@@ -3,9 +3,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::{
     io::{Read, Write},
+    net::SocketAddr,
     path::{Path, PathBuf},
     process::{Command, Stdio},
-    sync::mpsc,
+    sync::{mpsc, Arc},
     thread,
     time::{Duration, Instant},
 };
@@ -42,10 +43,31 @@ impl Output {
 
 #[derive(Clone)]
 pub struct Adb {
-    path: PathBuf,
+    backend: Backend,
     pub serial: Option<String>,
     pub events: Events,
     pub step: Option<String>,
+}
+
+#[derive(Clone)]
+enum Backend {
+    Process(PathBuf),
+    Transport(Arc<dyn Transport>),
+}
+
+pub trait Transport: Send + Sync {
+    fn run(
+        &self,
+        serial: Option<&str>,
+        args: &[&str],
+        input: Option<&[u8]>,
+        timeout: Duration,
+        retry_safe: bool,
+    ) -> Result<Output>;
+
+    fn qnx_relay(&self, _serial: &str) -> Result<(SocketAddr, String)> {
+        Err(Error::new("QNX_TRANSPORT", "Недоступен транспорт приборки"))
+    }
 }
 
 impl Adb {
@@ -54,15 +76,7 @@ impl Adb {
             .serial
             .as_deref()
             .ok_or_else(|| Error::new("QNX_TRANSPORT", "Не выбран автомобиль"))?;
-        qnx_fonts::turn_sound::run(
-            &qnx_fonts::Endpoint::Adb {
-                path: &self.path,
-                serial,
-            },
-            "restore",
-            "original",
-            100,
-        )?;
+        qnx_fonts::turn_sound::run(&self.qnx_endpoint(serial)?, "restore", "original", 100)?;
         Ok(())
     }
 
@@ -77,14 +91,17 @@ impl Adb {
                 "Не выбран автомобиль для обработки тем приборки",
             )
         })?;
-        qnx_fonts::run(
-            &qnx_fonts::Endpoint::Adb {
-                path: &self.path,
-                serial,
-            },
-            action,
-            model,
-        )
+        qnx_fonts::run(&self.qnx_endpoint(serial)?, action, model)
+    }
+
+    fn qnx_endpoint<'a>(&'a self, serial: &'a str) -> Result<qnx_fonts::Endpoint<'a>> {
+        match &self.backend {
+            Backend::Process(path) => Ok(qnx_fonts::Endpoint::Adb { path, serial }),
+            Backend::Transport(transport) => {
+                let (address, token) = transport.qnx_relay(serial)?;
+                Ok(qnx_fonts::Endpoint::AuthenticatedRelay { address, token })
+            }
+        }
     }
 
     pub fn new(path: impl AsRef<Path>, events: Events) -> Result<Self> {
@@ -96,11 +113,20 @@ impl Adb {
             .detail(e)
         })?;
         Ok(Self {
-            path,
+            backend: Backend::Process(path),
             serial: None,
             events,
             step: None,
         })
+    }
+
+    pub fn from_transport(transport: Arc<dyn Transport>, events: Events) -> Self {
+        Self {
+            backend: Backend::Transport(transport),
+            serial: None,
+            events,
+            step: None,
+        }
     }
 
     pub fn with_device(mut self, serial: &str) -> Result<Self> {
@@ -118,7 +144,49 @@ impl Adb {
     }
 
     pub fn run(&self, args: &[&str], input: Option<&[u8]>, timeout: Duration) -> Result<Output> {
-        let mut command = Command::new(&self.path);
+        self.run_with_retry(args, input, timeout, false)
+    }
+
+    fn run_with_retry(&self, args: &[&str], input: Option<&[u8]>, timeout: Duration, retry_safe: bool) -> Result<Output> {
+        match &self.backend {
+            Backend::Process(path) => self.run_process(path, args, input, timeout),
+            Backend::Transport(transport) => {
+                self.emit_command_started(args, input, timeout)?;
+                let started = Instant::now();
+                let output = match transport.run(self.serial.as_deref(), args, input, timeout, retry_safe) {
+                    Ok(output) => output,
+                    Err(error) => {
+                        self.events.emit("command-failed", self.step.as_deref(), &error.message,
+                            json!({"error":error,"durationMs":started.elapsed().as_millis()}))?;
+                        return Err(error);
+                    }
+                };
+                for (stream, text) in [("stdout", &output.stdout), ("stderr", &output.stderr)] {
+                    if !text.is_empty() {
+                        self.events.emit("command-output", self.step.as_deref(), text, json!({"stream":stream}))?;
+                    }
+                }
+                self.emit_command_finished(&output, started)?;
+                Ok(output)
+            }
+        }
+    }
+
+    fn emit_command_started(&self, args: &[&str], input: Option<&[u8]>, timeout: Duration) -> Result<()> {
+        self.events.emit("command-started", self.step.as_deref(), format!("adb {}", args.join(" ")), json!({"serial":self.serial,"timeoutSeconds":timeout.as_secs(),"script":input.map(String::from_utf8_lossy)}))
+    }
+
+    fn emit_command_finished(&self, output: &Output, started: Instant) -> Result<()> {
+        self.events.emit(
+            "command-finished",
+            self.step.as_deref(),
+            format!("Код завершения: {}", output.code),
+            json!({"exitCode":output.code,"durationMs":started.elapsed().as_millis()}),
+        )
+    }
+
+    fn run_process(&self, path: &Path, args: &[&str], input: Option<&[u8]>, timeout: Duration) -> Result<Output> {
+        let mut command = Command::new(path);
         if let Some(serial) = &self.serial {
             command.args(["-s", serial]);
         }
@@ -136,7 +204,7 @@ impl Adb {
             use std::os::windows::process::CommandExt;
             command.creation_flags(0x08000000);
         }
-        self.events.emit("command-started", self.step.as_deref(), format!("adb {}", args.join(" ")), json!({"serial":self.serial,"timeoutSeconds":timeout.as_secs(),"script":input.map(String::from_utf8_lossy)}))?;
+        self.emit_command_started(args, input, timeout)?;
         let child = command.spawn().map_err(|e| {
             Error::new("ADB_START_FAILED", "Не удалось запустить встроенный ADB").detail(e)
         })?;
@@ -222,17 +290,16 @@ impl Adb {
             stdout: String::from_utf8_lossy(&stdout).replace('\r', ""),
             stderr: String::from_utf8_lossy(&stderr).replace('\r', ""),
         };
-        self.events.emit(
-            "command-finished",
-            self.step.as_deref(),
-            format!("Код завершения: {}", output.code),
-            json!({"exitCode":output.code,"durationMs":started.elapsed().as_millis()}),
-        )?;
+        self.emit_command_finished(&output, started)?;
         Ok(output)
     }
 
     pub fn shell(&self, script: &str, timeout: Duration) -> Result<String> {
-        let output = self.run(&["shell", "sh", "-s"], Some(script.as_bytes()), timeout)?;
+        self.shell_with_retry(script, timeout, false)
+    }
+
+    fn shell_with_retry(&self, script: &str, timeout: Duration, retry_safe: bool) -> Result<String> {
+        let output = self.run_with_retry(&["shell", "sh", "-s"], Some(script.as_bytes()), timeout, retry_safe)?;
         let output = output
             .checked("Команда на автомобиле завершилась ошибкой")
             .map_err(|mut error| {
@@ -248,15 +315,20 @@ impl Adb {
     }
 
     pub fn read(&self, script: &str) -> Result<String> {
-        self.shell(script, Duration::from_secs(20))
+        self.read_with_timeout(script, Duration::from_secs(20))
+    }
+
+    pub(crate) fn read_with_timeout(&self, script: &str, timeout: Duration) -> Result<String> {
+        self.shell_with_retry(script, timeout, true)
     }
 
     pub fn package_paths(&self, package: &str) -> Result<Vec<String>> {
         let script = format!("pm path {}\n", quote(package));
-        let output = self.run(
+        let output = self.run_with_retry(
             &["shell", "sh", "-s"],
             Some(script.as_bytes()),
             Duration::from_secs(20),
+            true,
         )?;
         parse_package_paths(output).map_err(|mut error| {
             error.detail = format!(
@@ -347,7 +419,7 @@ impl Adb {
     }
 
     pub fn push(&self, local: &Path, remote: &str) -> Result<()> {
-        self.run(
+        self.run_with_retry(
             &[
                 "push",
                 local
@@ -357,13 +429,14 @@ impl Adb {
             ],
             None,
             Duration::MAX,
+            true,
         )?
         .checked("Не удалось передать файл на автомобиль")?;
         Ok(())
     }
 
     pub fn pull(&self, remote: &str, local: &Path) -> Result<()> {
-        self.run(
+        self.run_with_retry(
             &[
                 "pull",
                 remote,
@@ -373,6 +446,7 @@ impl Adb {
             ],
             None,
             Duration::MAX,
+            true,
         )?
         .checked("Не удалось сохранить файл с автомобиля")?;
         Ok(())

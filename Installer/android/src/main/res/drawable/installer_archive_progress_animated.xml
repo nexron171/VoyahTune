@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt">
+    <aapt:attr name="android:drawable">
+        <vector android:width="100dp" android:height="42dp"
+            android:viewportWidth="100" android:viewportHeight="1">
+            <group android:name="sweep">
+                <path android:pathData="M-48,0 H0 V1 H-48 Z">
+                    <aapt:attr name="android:fillColor">
+                        <gradient android:startX="-48" android:endX="0">
+                            <item android:offset="0" android:color="#00FFFFFF" />
+                            <item android:offset="0.52" android:color="#FFFFFFFF" />
+                            <item android:offset="1" android:color="#00FFFFFF" />
+                        </gradient>
+                    </aapt:attr>
+                </path>
+            </group>
+        </vector>
+    </aapt:attr>
+    <target android:name="sweep">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:propertyName="translateX"
+                android:valueFrom="0" android:valueTo="148" android:valueType="floatType"
+                android:duration="1450" android:repeatCount="infinite"
+                android:interpolator="@android:interpolator/linear" />
+        </aapt:attr>
+    </target>
+</animated-vector>

@@ -74,6 +74,7 @@ class ReleaseTests(unittest.TestCase):
                         }
                     ),
                 )
+            (payload / "common/native.apk").write_bytes(b"mock native APK")
         elif Path(args[0]).name == "build-all-macos.sh":
             dest = Path(args[args.index("--output") + 1])
             dest.mkdir()
@@ -126,6 +127,14 @@ class ReleaseTests(unittest.TestCase):
                 generation=self.generation,
             )
             (dest / "build-info.json").write_text(json.dumps(record))
+        elif len(args) > 1 and Path(args[1]).name == "build-android.py":
+            self.assertEqual(args[args.index("--installer-version") + 1], "1.0.0")
+            self.assertEqual(kwargs["env"]["VOYAH_INSTALLER_VERSION"], "1.0.0")
+            references = [Path(args[index + 1]) for index, value in enumerate(args) if value == "--reference-apk"]
+            self.assertEqual([path.name for path in references], ["native.apk", "restore_mode.apk"])
+            self.assertTrue(all(path.is_file() for path in references))
+            Path(args[args.index("--output") + 1]).write_text(str(self.generation))
+            self.selected.append("android")
 
     def shell_arguments(self, *arguments):
         script = self.root / "make_release.sh"
@@ -155,8 +164,9 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(command[0], str(self.root / "Installer/scripts/release.py"))
         return command
 
-    def run_release(self, *flags, through_shell=False):
+    def run_release(self, *flags, through_shell=False, host="Darwin"):
         self.generation += 1
+        self.selected = []
         arguments = [
             "release.py",
             "4.5.6",
@@ -178,7 +188,7 @@ class ReleaseTests(unittest.TestCase):
             arguments = self.shell_arguments(*arguments[1:])
         with patch.object(release, "ROOT", self.root), patch.object(
             release, "run", self.fake_run
-        ), patch.object(release.platform, "system", return_value="Darwin"), patch(
+        ), patch.object(release.platform, "system", return_value=host), patch(
             "sys.argv", arguments
         ):
             release.main()
@@ -186,12 +196,13 @@ class ReleaseTests(unittest.TestCase):
     def test_platform_selection_and_same_version_overwrite(self):
         for flags, expected in [
             ([], ["macos", "windows"]),
-            (["--installers"], ["macos", "windows", "linux"]),
-            (["--installers", "--linux"], ["macos", "windows", "linux"]),
+            (["--installers"], ["macos", "windows", "linux", "android"]),
+            (["--installers", "--linux"], ["macos", "windows", "linux", "android"]),
             (["--mac"], ["macos"]),
             (["--windows"], ["windows"]),
             (["--linux"], ["linux"]),
             (["--mac", "--linux"], ["macos", "linux"]),
+            (["--mac", "--android"], ["macos", "android"]),
         ]:
             with self.subTest(flags=flags):
                 self.run_release(*flags)
@@ -202,6 +213,7 @@ class ReleaseTests(unittest.TestCase):
                     sorted(
                         f"VoyahTune-Installer-1.0.0-{artifact}.zip"
                         for name in expected
+                        if name != "android"
                         for artifact in (
                             ["windows-x64", "windows-x86", "windows-arm64"]
                             if name == "windows"
@@ -213,6 +225,28 @@ class ReleaseTests(unittest.TestCase):
                     json.loads((dest / "release.json").read_text())["generation"],
                     self.generation,
                 )
+                self.assertEqual(
+                    [path.name for path in dest.glob("*.apk")],
+                    ["VoyahTune-Installer-1.0.0-android.apk"] if "android" in expected else [],
+                )
+
+    def test_android_only_release_on_linux_leaves_complete_installer_set(self):
+        self.run_release("--installers")
+        dist = self.root / "Releases/dist"
+        complete = dist / "VoyahTune-Installer-1.0.0"
+        original = (complete / "SHA256SUMS").read_bytes()
+        self.run_release("--android", through_shell=True, host="Linux")
+        self.assertEqual(self.selected, ["android"])
+        dest = dist / "VoyahTune-Installer-1.0.0-android"
+        apk = dest / "VoyahTune-Installer-1.0.0-android.apk"
+        self.assertEqual(apk.read_text(), str(self.generation))
+        self.assertEqual((complete / "SHA256SUMS").read_bytes(), original)
+        self.assertEqual((dest / "SHA256SUMS").read_text(), f"{release.sha(apk)}  {apk.name}\n")
+        platforms = json.loads((dest / "release.json").read_text())["platforms"]
+        self.assertEqual(platforms, {
+            "android": {"file": apk.name, "sha256": release.sha(apk),
+                        "bytes": apk.stat().st_size, "embeddedPayload": False},
+        })
 
     def test_payload_only_skips_platform_packaging(self):
         self.run_release("--payload")
@@ -271,7 +305,7 @@ class ReleaseTests(unittest.TestCase):
                 self.assertEqual(command[1:], [*arguments, "--payload"])
 
     def test_explicit_build_modes_keep_their_arguments(self):
-        for flag in ("--payload", "--installers", "--mac", "--windows", "--linux"):
+        for flag in ("--payload", "--installers", "--mac", "--windows", "--linux", "--android"):
             arguments = ["4.3.3", flag]
             with self.subTest(arguments=arguments):
                 command = self.shell_arguments(*arguments)
@@ -331,6 +365,22 @@ class ReleaseTests(unittest.TestCase):
         with self.assertRaises(subprocess.CalledProcessError):
             self.run_release("--windows")
         self.assertEqual((payload.read_bytes(), record.read_bytes()), previous)
+
+    def test_android_build_failure_preserves_previous_installer_set(self):
+        self.run_release("--installers")
+        dest = self.root / "Releases/dist/VoyahTune-Installer-1.0.0"
+        original = {path.name: path.read_bytes() for path in dest.iterdir()}
+        build_fixture = self.fake_run
+
+        def fail_android_build(command, **kwargs):
+            if len(command) > 1 and Path(command[1]).name == "build-android.py":
+                raise subprocess.CalledProcessError(1, command)
+            build_fixture(command, **kwargs)
+
+        with patch.object(self, "fake_run", side_effect=fail_android_build):
+            with self.assertRaises(subprocess.CalledProcessError):
+                self.run_release("--installers")
+        self.assertEqual({path.name: path.read_bytes() for path in dest.iterdir()}, original)
 
     def test_publication_failure_rolls_back_both_outputs(self):
         sources = [self.root / "new-payload", self.root / "new-packages"]

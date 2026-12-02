@@ -4,6 +4,7 @@ use std::{fmt, io};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Operation {
     Install,
+    UsbInstall,
     Remove,
 }
 
@@ -69,6 +70,13 @@ impl RuntimeMaintenance {
         })
     }
 
+    pub fn resume_usb_verification() -> Self {
+        Self {
+            next: Some(Step::Check),
+            ..Self::new(Operation::UsbInstall)
+        }
+    }
+
     pub fn execute<T, E: From<SequenceError>>(
         &mut self,
         step: Step,
@@ -91,12 +99,12 @@ impl RuntimeMaintenance {
         };
         self.next = match step {
             Step::Block => Some(Step::Stop),
-            Step::Stop => Some(if self.operation == Operation::Install {
-                Step::Copy
-            } else {
-                Step::Remove
+            Step::Stop => Some(match self.operation {
+                Operation::Remove => Step::Remove,
+                Operation::Install | Operation::UsbInstall => Step::Copy,
             }),
             Step::Copy => Some(Step::Cleanup),
+            Step::Cleanup if self.operation == Operation::UsbInstall => Some(Step::Check),
             Step::Cleanup | Step::Remove => Some(Step::Reboot),
             Step::Reboot => {
                 self.reboot_required = false;
@@ -106,6 +114,7 @@ impl RuntimeMaintenance {
                     None
                 }
             }
+            Step::Check if self.operation == Operation::UsbInstall => Some(Step::Reboot),
             Step::Check => None,
             _ => unreachable!(),
         };
@@ -118,6 +127,7 @@ impl RuntimeMaintenance {
 
     pub fn reboot_required(&self) -> bool {
         self.reboot_required
+            && !(self.operation == Operation::UsbInstall && self.trace.contains(&Step::Check))
     }
 
     fn fail(&mut self) {

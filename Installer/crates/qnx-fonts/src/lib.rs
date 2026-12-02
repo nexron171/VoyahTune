@@ -23,6 +23,7 @@ const RESULT_PREFIX: &str = "VOYAHTUNE_NAVIGATION_FONT_RESULT ";
 pub enum Endpoint<'a> {
     Adb { path: &'a Path, serial: &'a str },
     Tcp(SocketAddr),
+    AuthenticatedRelay { address: SocketAddr, token: String },
 }
 
 pub fn apply_on_device(model: &str) -> Result<serde_json::Value> {
@@ -83,10 +84,13 @@ struct Connection {
 
 impl Connection {
     fn open(endpoint: &Endpoint<'_>) -> Result<Self> {
-        if let Endpoint::Tcp(address) = endpoint {
-            let socket = TcpStream::connect_timeout(address, Duration::from_secs(5))?;
+        if let Endpoint::Tcp(address) | Endpoint::AuthenticatedRelay { address, .. } = endpoint {
+            let mut socket = TcpStream::connect_timeout(address, Duration::from_secs(5))?;
             socket.set_read_timeout(Some(Duration::from_secs(30)))?;
             socket.set_write_timeout(Some(Duration::from_secs(30)))?;
+            if let Endpoint::AuthenticatedRelay { token, .. } = endpoint {
+                socket.write_all(token.as_bytes())?;
+            }
             return Self::start(
                 socket.try_clone()?,
                 Box::new(socket.try_clone()?),

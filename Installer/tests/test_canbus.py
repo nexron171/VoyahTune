@@ -121,7 +121,7 @@ class CanbusTests(unittest.TestCase):
         backups = list((self.f.base / "logs").rglob("VoyahHlCTRL/service.apk"))
         self.assertEqual(len(backups), 1)
         self.assertEqual(backups[0].read_bytes(), b"original system APK")
-        self.assertEqual(self.f.read_state()["reboots"], 2)
+        self.assertEqual(self.f.read_state()["reboots"], 3)
         types = [e["type"] for e in events]
         self.assertLess(
             types.index("canbus-backup"), types.index("canbus-removal-reboot")

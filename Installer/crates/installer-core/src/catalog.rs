@@ -1,5 +1,6 @@
 //! Release catalog, verified downloads and offline cache. No vehicle commands here.
 mod download;
+mod http;
 mod settings;
 use crate::{
     compatibility::INSTALLER_VERSION,
@@ -9,6 +10,7 @@ use crate::{
 use fs2::FileExt;
 use serde::Serialize;
 pub use settings::CatalogSettings;
+pub use http::{HttpClient, HttpResponse};
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs::{self, File},
@@ -140,6 +142,10 @@ impl Cache {
     }
     pub fn state(&self, refresh: bool) -> Result<CatalogState> {
         self.state_with(|| self.fetch_catalog(), refresh)
+    }
+
+    pub fn state_with_http(&self, client: &dyn HttpClient, refresh: bool) -> Result<CatalogState> {
+        self.state_with(|| fetch_catalog(client, &self.catalog_settings()?.catalog_url), refresh)
     }
     fn state_with(
         &self,
@@ -281,6 +287,17 @@ impl Cache {
         cancel: &AtomicBool,
         progress: ProgressCallback,
     ) -> Result<Payload> {
+        self.download_with_http(&agent(120), release, refresh, cancel, progress)
+    }
+
+    pub fn download_with_http(
+        &self,
+        client: &dyn HttpClient,
+        release: &Release,
+        refresh: bool,
+        cancel: &AtomicBool,
+        progress: ProgressCallback,
+    ) -> Result<Payload> {
         cancelled(cancel)?;
         release.require_installer_version(INSTALLER_VERSION)?;
         payload::validate_schema(release.payload.manifest_schema)?;
@@ -310,13 +327,12 @@ impl Cache {
         let partials = self.root.join("partial");
         fs::create_dir_all(&partials)?;
         let archive = partials.join(format!("{}.part", release.payload.sha256));
-        let client = agent(120);
-        if let Err(error) = download::fetch(&client, &release.payload, &archive, cancel, progress) {
+        if let Err(error) = download::fetch(client, &release.payload, &archive, cancel, progress) {
             if error.code != "DOWNLOAD_HASH" {
                 return Err(error);
             }
             // Hash failure removes the corrupt archive; retry once from the server.
-            download::fetch(&client, &release.payload, &archive, cancel, progress)?;
+            download::fetch(client, &release.payload, &archive, cancel, progress)?;
         }
         let payload = self.accept(&archive, Some(release), cancel, progress)?;
         fs::remove_file(archive)?;
@@ -407,18 +423,16 @@ impl Cache {
         Payload::load(&target)
     }
 }
-fn fetch_catalog(client: &ureq::Agent, url: &str) -> Result<Catalog> {
-    let mut response = client
-        .get(url)
-        .header("Cache-Control", "no-cache")
-        .call()
-        .map_err(network)?;
-    let bytes = response
-        .body_mut()
-        .with_config()
-        .limit(MAX_CATALOG)
-        .read_to_vec()
-        .map_err(network)?;
+fn fetch_catalog(client: &dyn HttpClient, url: &str) -> Result<Catalog> {
+    let response = client.get(url, &[("Cache-Control", "no-cache")]).map_err(network)?;
+    if response.status != 200 {
+        return Err(network(format!("HTTP {}", response.status)));
+    }
+    let mut bytes = Vec::new();
+    response.body.take(MAX_CATALOG + 1).read_to_end(&mut bytes).map_err(network)?;
+    if bytes.len() as u64 > MAX_CATALOG {
+        return Err(invalid("Каталог превышает допустимый размер"));
+    }
     let catalog: release_core::catalog::UpdateCatalog = serde_json::from_slice(&bytes)?;
     catalog.resolve()
 }

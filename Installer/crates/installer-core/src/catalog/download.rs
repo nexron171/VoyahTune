@@ -1,5 +1,5 @@
 //! Resumable archive transfer. The caller holds the exclusive cache lock.
-use super::{cancelled, network, payload, Archive, Error, Progress, ProgressCallback, Result};
+use super::{cancelled, network, payload, Archive, Error, HttpClient, Progress, ProgressCallback, Result};
 use std::{
     fs::{self, File, OpenOptions},
     io::{Read, Seek, SeekFrom, Write},
@@ -13,7 +13,7 @@ const CHUNK_SIZE: u64 = 4 * 1024 * 1024;
 const MAX_RETRIES: u32 = 5;
 
 pub(super) fn fetch(
-    client: &ureq::Agent,
+    client: &dyn HttpClient,
     archive: &Archive,
     path: &Path,
     cancel: &AtomicBool,
@@ -23,7 +23,7 @@ pub(super) fn fetch(
 }
 
 fn fetch_with_wait(
-    client: &ureq::Agent,
+    client: &dyn HttpClient,
     archive: &Archive,
     path: &Path,
     cancel: &AtomicBool,
@@ -102,7 +102,7 @@ fn protocol(detail: impl ToString) -> Error {
 }
 
 fn fetch_chunk(
-    client: &ureq::Agent,
+    client: &dyn HttpClient,
     archive: &Archive,
     file: &mut File,
     cancel: &AtomicBool,
@@ -110,33 +110,16 @@ fn fetch_chunk(
 ) -> Result<()> {
     let offset = file.metadata()?.len();
     let requested_end = (offset + CHUNK_SIZE).min(archive.size) - 1;
-    let mut response = client
-        .get(&archive.url)
-        .header("Accept-Encoding", "identity")
-        .header("Range", format!("bytes={offset}-{requested_end}"))
-        .call()
-        .map_err(|e| match e {
-            ureq::Error::StatusCode(408 | 429 | 500 | 502 | 503 | 504)
-            | ureq::Error::Io(_)
-            | ureq::Error::Timeout(_)
-            | ureq::Error::HostNotFound
-            | ureq::Error::ConnectionFailed
-            | ureq::Error::Protocol(_) => network(e),
-            _ => protocol(e),
-        })?;
+    let range = format!("bytes={offset}-{requested_end}");
+    let response = client.get(&archive.url, &[("Accept-Encoding", "identity"), ("Range", &range)])
+        .map_err(network)?;
     cancelled(cancel)?;
-    let headers = response.headers();
-    if headers
-        .get("Content-Encoding")
-        .is_some_and(|v| v.as_bytes() != b"identity")
-    {
+    if response.content_encoding.as_deref().is_some_and(|value| value != "identity") {
         return Err(protocol("Ожидались несжатые байты ZIP"));
     }
-    let (start, end) = match response.status().as_u16() {
+    let (start, end) = match response.status {
         206 => {
-            let value = headers
-                .get("Content-Range")
-                .and_then(|v| v.to_str().ok())
+            let value = response.content_range.as_deref()
                 .ok_or_else(|| protocol("Нет Content-Range"))?;
             let (start, end, total) =
                 parse_range(value).ok_or_else(|| protocol("Некорректный Content-Range"))?;
@@ -149,10 +132,11 @@ fn fetch_chunk(
         }
         // A server may ignore Range. Validate headers before replacing the saved prefix.
         200 => (0, archive.size),
+        status @ (408 | 429 | 500 | 502 | 503 | 504) => return Err(network(format!("HTTP {status}"))),
         status => return Err(protocol(format!("Неожиданный HTTP {status}"))),
     };
-    if let Some(length) = headers.get("Content-Length") {
-        if length.to_str().ok().and_then(|s| s.parse::<u64>().ok()) != Some(end - start) {
+    if let Some(length) = response.content_length {
+        if length.parse::<u64>().ok() != Some(end - start) {
             return Err(protocol(
                 "Content-Length не соответствует размеру архива/диапазона",
             ));
@@ -167,7 +151,7 @@ fn fetch_chunk(
         bytes: start,
         total: archive.size,
     });
-    let mut reader = response.body_mut().as_reader();
+    let mut reader = response.body;
     let mut buffer = [0u8; 128 * 1024];
     let mut count = start;
     let mut reported = start;

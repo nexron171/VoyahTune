@@ -13,6 +13,7 @@ INSTALLER_PACKAGES = {
     "qnx-fonts",
     "release-core",
     "voyahtune-desktop",
+    "voyahtune-installer-android",
 }
 
 

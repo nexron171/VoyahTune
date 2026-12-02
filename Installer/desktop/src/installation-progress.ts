@@ -37,13 +37,12 @@ const installationStages: StageDefinition[] = [
   {
     id: "settings",
     title: "Настройка системы",
-    // RestoreMode may be installed before or after DNS and OTA preparation.
-    stepIds: ["packages", "dns", "updater-bootstrap"],
+    stepIds: ["dns", "updater-bootstrap", "packages"],
   },
   {
     id: "verification",
-    title: "Перезапуск и проверка",
-    stepIds: ["reboot", "verify"],
+    title: "Проверка и перезапуск",
+    stepIds: ["verify", "reboot"],
   },
 ];
 

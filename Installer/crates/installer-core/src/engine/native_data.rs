@@ -4,16 +4,16 @@ const REPAIR: &str =
     include_str!("../../../../../Packaging/installer/common/repair-native-data.sh");
 
 impl Engine {
-    pub(super) fn prepare_native_data(&self) -> Result<()> {
-        self.wait_boot(true)?;
-        self.postflight_shell(REPAIR).map_err(|error| {
+    pub(super) fn repair_native_data(&self) -> Result<bool> {
+        let script = format!("verify_native_de_metadata=1\n{REPAIR}");
+        let output = self.postflight_shell(&script).map_err(|error| {
             Error::new(
                 "NATIVE_DATA_REPAIR_FAILED",
                 "Не удалось восстановить каталог DE Native",
             )
             .detail(error)
         })?;
-        Ok(())
+        Ok(output.lines().last() == Some("REPAIRED"))
     }
 }
 

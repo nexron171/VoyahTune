@@ -10,6 +10,7 @@ import re
 import shutil
 import stat
 import subprocess
+import sys
 import tarfile
 import tempfile
 import zipfile
@@ -151,7 +152,7 @@ def main():
     parser.add_argument(
         "--minimum-installer-version",
         required=True,
-        help="Minimum desktop Installer version required by the payload (major.minor.patch)",
+        help="Minimum Installer version required by the payload (major.minor.patch)",
     )
     parser.add_argument(
         "--windows-arch",
@@ -161,19 +162,19 @@ def main():
     parser.add_argument(
         "--offline-bundle",
         action="store_true",
-        help="Embed the selected payload in the GUI installer",
+        help="Embed the selected payload in the desktop installers",
     )
     parser.add_argument(
         "--payload",
         action="store_true",
-        help="Build only the shared payload ZIP; no desktop tools or containers",
+        help="Build only the shared payload ZIP",
     )
     parser.add_argument(
         "--installers",
         action="store_true",
-        help="Build macOS Universal, Windows x64/x86/ARM64 and Linux amd64 installers",
+        help="Build Android, macOS Universal, Windows x64/x86/ARM64 and Linux amd64 installers",
     )
-    for flag in ["mac", "windows", "linux"]:
+    for flag in ["mac", "windows", "linux", "android"]:
         parser.add_argument(
             "--" + flag,
             action="store_true",
@@ -182,7 +183,7 @@ def main():
     parser.add_argument(
         "--no-build",
         action="store_true",
-        help="Reuse matching Android APKs; desktop installers are still rebuilt",
+        help="Reuse matching payload APKs; selected installers are still rebuilt",
     )
     parser.add_argument(
         "--no-zip",
@@ -201,28 +202,35 @@ def main():
             parser.error(f"{flag} must have the format major.minor.patch")
     if args.windows_arch:
         args.windows = True
-    if args.payload and (args.installers or args.mac or args.windows or args.linux):
-        parser.error("--payload cannot be combined with desktop platform flags")
+    if args.payload and (args.installers or args.mac or args.windows or args.linux or args.android):
+        parser.error("--payload cannot be combined with installer platform flags")
     if args.installers:
         args.mac = True
         args.windows = True
         args.linux = True
-    desktop_build = not args.payload and not args.no_zip
+        args.android = True
+    build_installers = not args.payload and not args.no_zip
     selected = [
         name
         for name, enabled in [
             ("macos", args.mac),
             ("windows", args.windows),
             ("linux", args.linux),
+            ("android", args.android),
         ]
         if enabled
     ] or ["macos", "windows"]
+    desktop_platforms = [name for name in selected if name != "android"]
+    desktop_build = build_installers and bool(desktop_platforms)
+    android_build = build_installers and "android" in selected
+    if android_build and args.offline_bundle and not desktop_build:
+        parser.error("--offline-bundle applies to desktop installers")
     windows_architectures = (
         [args.windows_arch] if args.windows_arch else ["x64", "x86", "arm64"]
     )
     expected_artifacts = {
         artifact
-        for name in selected
+        for name in desktop_platforms
         for artifact in (
             [f"windows-{architecture}" for architecture in windows_architectures]
             if name == "windows"
@@ -256,6 +264,8 @@ def main():
         parser.error(
             "Сборка релиза установщиков выполняется из macOS. Нативная сборка одной ОС: Installer/scripts/build.mjs --payload DIRECTORY."
         )
+    if android_build and platform.system() not in {"Darwin", "Linux"}:
+        parser.error("Сборка Android-установщика поддерживает macOS и Linux")
     build = ROOT / "Releases/build"
     build.mkdir(parents=True, exist_ok=True)
     versions = build_environment(ROOT, version, args.minimum_installer_version)
@@ -265,6 +275,8 @@ def main():
         destination = destination.with_name(
             destination.name + f"-windows-{args.windows_arch}"
         )
+    elif selected == ["android"]:
+        destination = destination.with_name(destination.name + "-android")
     payload_output = build / f"installer-payload-{version}"
     revision = args.revision or subprocess.check_output(
         ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True
@@ -340,6 +352,15 @@ def main():
                 )
             packages = work / "packages"
             packages.mkdir()
+            record = {
+                "catalogUrl": args.catalog_url,
+                "installerVersion": installer_version,
+                "engineVersion": installer_version,
+                "releaseVersion": None,
+                "payloadSha256": None,
+                "embeddedPayload": False,
+                "platforms": {},
+            }
             if desktop_build:
                 compiled = work / "compiled"
                 run(
@@ -360,7 +381,7 @@ def main():
                         ),
                         *[
                             "--" + ("mac" if name == "macos" else name)
-                            for name in selected
+                            for name in desktop_platforms
                         ],
                     ],
                     env=env,
@@ -400,9 +421,25 @@ def main():
                         "Распакуйте ZIP и запустите GUI. Выберите версию VoyahTune из каталога или откройте локальный payload ZIP. ADB и ресурсы удаления входят в установщик.\nLinux: chmod +x VoyahTune-Installer.run; ./VoyahTune-Installer.run\n"
                     )
                     zip_tree(folder, packages / f"{folder.name}.zip")
+            if android_build:
+                apk = packages / f"VoyahTune-Installer-{installer_version}-android.apk"
+                run(
+                    [
+                        sys.executable, ROOT / "Installer/scripts/build-android.py",
+                        "--installer-version", installer_version, "--output", apk,
+                        "--reference-apk", payload / "common/native.apk",
+                        "--reference-apk", payload / "common/restore_mode.apk",
+                    ],
+                    env=env,
+                )
+                record["platforms"]["android"] = {
+                    "file": apk.name, "sha256": sha(apk), "bytes": apk.stat().st_size,
+                    "embeddedPayload": False,
+                }
+            if build_installers:
                 (packages / "SHA256SUMS").write_text(
                     "".join(
-                        f"{sha(p)}  {p.name}\n" for p in sorted(packages.glob("*.zip"))
+                        f"{sha(p)}  {p.name}\n" for p in sorted(packages.iterdir())
                     )
                 )
                 (packages / "release.json").write_text(
@@ -410,7 +447,7 @@ def main():
                 )
             destination.parent.mkdir(parents=True, exist_ok=True)
             outputs = [(payload, payload_output)]
-            if desktop_build:
+            if build_installers:
                 outputs.append((packages, destination))
             if not args.no_zip:
                 archive = work / f"payload_{version}.zip"
@@ -430,8 +467,8 @@ def main():
             print(f"Payload: {payload_output}")
             if not args.no_zip:
                 print(f'ZIP: {ROOT / "Releases/dist" / archive.name}')
-            if desktop_build:
-                print(f'GUI: {destination}; платформы: {", ".join(selected)}')
+            if build_installers:
+                print(f'Installers: {destination}; платформы: {", ".join(selected)}')
     finally:
         lock.rmdir()
 

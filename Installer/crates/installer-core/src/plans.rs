@@ -203,24 +203,24 @@ fn operation_steps(action: Action, options: InstallOptions, restore_turn_sound: 
     } else {
         steps.extend([
             ("backup", "Сохранение файлов перед заменой"),
-            ("signing-reset", "Переустановка при смене подписи"),
             ("runtime", "Остановка старых hooks"),
+            ("signing-reset", "Переустановка при смене подписи"),
             ("files", "Установка файлов релиза"),
             ("boot-hooks", "Установка boot-hook"),
         ]);
         steps.extend([
             ("native", "Установка Native и разрешений"),
-            ("packages", "Установка RestoreMode и настроек"),
             ("dns", "Настройка DNS"),
             ("updater-bootstrap", "Подготовка первого запуска OTA"),
+            ("packages", "Установка RestoreMode и Updater"),
         ]);
         if options.fake_account {
             steps.push(("fake-account", "Активация Fake аккаунта"));
         }
         steps.extend([
             ("navigation-fonts", "Шрифты навигации приборки"),
-            ("reboot", "Перезагрузка автомобиля"),
-            ("verify", "Проверка запуска Native и RestoreMode"),
+            ("verify", "Проверка Native, RestoreMode и службы OTA"),
+            ("reboot", "Финальная перезагрузка ГУ"),
         ]);
     }
     steps

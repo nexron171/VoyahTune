@@ -52,6 +52,7 @@ class InstallerTests(unittest.TestCase):
             "restorecon",
             "chown",
             "stat",
+            "ls",
             "mount",
             "am",
             "pidof",
@@ -92,6 +93,7 @@ class InstallerTests(unittest.TestCase):
             (self.device / path).mkdir(parents=True, exist_ok=True)
         (self.device / "system/bin/sh").symlink_to("/bin/sh")
         (self.device / "proc/sys/kernel/random/boot_id").write_text("0\n")
+        (self.device / "proc/uptime").write_text("0.00 0.00\n")
         (self.device / "system/bin/timeout").symlink_to(self.bundle / "adb/fake-adb")
         self.state = {
             "root": False,

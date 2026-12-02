@@ -190,6 +190,10 @@ for pair in "${PAIRS[@]}"; do
   host=${pair#*:}
   rsync -a --delete --exclude target --exclude node_modules --exclude resources \
     --exclude binaries --exclude dist --exclude gen \
+    --exclude /android/build --exclude /android/.gradle --exclude /android/.kotlin \
+    --exclude /android/local.properties --exclude '*.jks' --exclude '*.keystore' \
+    --exclude /android/.android --exclude '*.pem' --exclude '*.p12' --exclude '*.pkcs12' \
+    --exclude '/android/*.apk' \
     Installer/ "Releases/build/hosts/$host/Installer/"
   mkdir -p "Releases/build/hosts/$host/Packaging"
   rsync -a --delete Packaging/ "Releases/build/hosts/$host/Packaging/"

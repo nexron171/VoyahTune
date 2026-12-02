@@ -3,6 +3,7 @@ use crate::{adb::Adb, events::Events};
 use release_core::installation_logcat as policy;
 use serde_json::json;
 use std::{
+    collections::HashMap,
     io::{BufRead, BufReader},
     path::PathBuf,
     process::{Command, Stdio},
@@ -31,6 +32,105 @@ fn pause(shared: &Weak<Shared>) {
             break;
         }
         thread::sleep(Duration::from_millis(100));
+    }
+}
+
+pub(super) fn start_polling(
+    shared: Weak<Shared>,
+    serial: String,
+    shell: impl Fn(&str, &str) -> Result<String, String> + Send + 'static,
+) -> JoinHandle<()> {
+    thread::spawn(move || {
+        let mut segment = 0;
+        let mut capture: Option<Capture> = None;
+        while !stopped(&shared) {
+            let result = (|| {
+                let boot = shell(&serial, "cat /proc/sys/kernel/random/boot_id")?;
+                let boot = boot.trim();
+                if boot.is_empty() {
+                    return Err("Пустой идентификатор загрузки".into());
+                }
+                if capture.as_ref().is_some_and(|capture| capture.boot != boot) {
+                    record(&shared, "gap-started", json!({"serial":serial,"segment":segment,"reason":"new_boot"}));
+                    capture = None;
+                }
+                if capture.is_none() {
+                    let now = shell(&serial, policy::NOW_COMMAND)?;
+                    let now = now.trim();
+                    if !policy::valid_boundary(now) {
+                        return Err("ГУ не вернуло время для начала logcat".into());
+                    }
+                    segment += 1;
+                    record(&shared, "connected", json!({"serial":serial,"bootId":boot,"segment":segment,"resumedAfterGap":segment > 1,"resumeTimestamp":now}));
+                    capture = Some(Capture::new(boot, now));
+                }
+                let capture = capture.as_mut().unwrap();
+                let command = format!("logcat {} -d -T '{}'", policy::BUFFERS.join(" "), capture.cursor);
+                let output = shell(&serial, &command)?;
+                capture.record_new(&output, |line| {
+                    record(&shared, "output", json!({"bootId":boot,"segment":segment,"stream":"stdout","text":line}));
+                });
+                Ok::<_, String>(())
+            })();
+            if let Err(reason) = result {
+                if capture.take().is_some() {
+                    record(&shared, "gap-started", json!({"serial":serial,"segment":segment,"reason":reason}));
+                }
+            }
+            pause(&shared);
+        }
+    })
+}
+
+struct Capture {
+    boot: String,
+    since: String,
+    cursor: String,
+    seen_at_cursor: HashMap<String, usize>,
+}
+
+impl Capture {
+    fn new(boot: &str, since: &str) -> Self {
+        Self {
+            boot: boot.into(),
+            since: since.into(),
+            cursor: since.into(),
+            seen_at_cursor: HashMap::new(),
+        }
+    }
+
+    fn record_new(&mut self, output: &str, mut emit: impl FnMut(&str)) {
+        let mut counts = HashMap::new();
+        let mut latest = self.cursor.clone();
+        let mut latest_lines = self.seen_at_cursor.clone();
+        for line in output.lines() {
+            let Some(time) = line.get(..18).filter(|time| policy::valid_boundary(time)) else {
+                continue;
+            };
+            if time > latest.as_str() {
+                latest = time.to_owned();
+                latest_lines.clear();
+            }
+            if time < self.cursor.as_str() || !policy::relevant(line, &self.since) {
+                continue;
+            }
+            if time == self.cursor {
+                let seen = counts.entry(line).or_insert(0);
+                *seen += 1;
+                let previous = self.seen_at_cursor.get(line).copied().unwrap_or_default();
+                if *seen <= previous {
+                    continue;
+                }
+                if latest == self.cursor {
+                    latest_lines.insert(line.to_owned(), *seen);
+                }
+            } else if time == latest {
+                *latest_lines.entry(line.to_owned()).or_insert(0) += 1;
+            }
+            emit(line);
+        }
+        self.cursor = latest;
+        self.seen_at_cursor = latest_lines;
     }
 }
 

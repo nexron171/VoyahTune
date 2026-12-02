@@ -67,6 +67,7 @@
     message: string;
     deadlineUnixMs: number;
   } | null>(null);
+  let registrationStatus = $state("");
   let restoreCunba = $state(false);
   let cunbaRestored = $state(false);
   let cunbaConfirmed = $state(false);
@@ -256,10 +257,13 @@
       : "",
   );
   function acceptEvent(event: Event) {
+    if (event.type === "runtime-registration-reboot")
+      registrationStatus = event.message;
     if (
       ["readiness-progress", "readiness-pending"].includes(event.type) &&
       Number.isFinite(event.data.deadlineUnixMs)
     ) {
+      registrationStatus = "";
       readinessStatus = {
         message: event.message,
         deadlineUnixMs: event.data.deadlineUnixMs,
@@ -309,11 +313,7 @@
     if (event.type === "operation-failed") {
       canbusNotice = "";
       error = event.data.report?.error || failure(event.message);
-      if (
-        ["READINESS_FAILED", "NATIVE_DATA_INVALID"].includes(error?.code || "")
-      )
-        verificationPending = false;
-      else verificationPending ||= error?.code === "READINESS_UNCONFIRMED";
+      verificationPending = error?.code === "READINESS_UNCONFIRMED";
       outcome = "failed";
       screen = 4;
       busy = false;
@@ -792,6 +792,7 @@
     }
     verificationPending = verificationOnly;
     readinessStatus = null;
+    registrationStatus = "";
     busy = true;
     error = null;
     canbusNotice = "";
@@ -799,7 +800,7 @@
     stopMessage = "";
     events = [];
     completed = verificationOnly
-      ? plan.steps.filter((step) => step.id !== "verify").map((step) => step.id)
+      ? plan.steps.filter((step) => step.id !== "verify" && step.id !== "reboot").map((step) => step.id)
       : [];
     current = undefined;
     reportPath = "";
@@ -833,9 +834,7 @@
       }
     } catch (e) {
       error = caughtFailure(e);
-      if (["READINESS_FAILED", "NATIVE_DATA_INVALID"].includes(error.code))
-        verificationPending = false;
-      else verificationPending ||= error.code === "READINESS_UNCONFIRMED";
+      verificationPending = error.code === "READINESS_UNCONFIRMED";
       outcome = "failed";
       screen = 4;
       busy = false;
@@ -1417,6 +1416,8 @@
           </div>
           {#if current === "verify" && readinessStatus}
             <ReadinessStatus {...readinessStatus} />
+          {:else if current === "verify" && registrationStatus}
+            <p class="info-note" role="status">{registrationStatus}</p>
           {/if}
           {#if current === "cunba-restore"}<p class="info-note">
               {cunbaProgress}

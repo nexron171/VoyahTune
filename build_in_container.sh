@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds the unified payload inside the Linux image from build-env/Dockerfile.
+# Builds the unified payload and optional Android installer inside the Linux image.
 set -eu
 
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
@@ -22,6 +22,7 @@ usage() {
 Аргументы make_release.sh передаются без изменений, например:
 
   ./build_in_container.sh 4.6.2 --payload --minimum-installer-version 1.10.1 --minimum-ota-version 4.6.2
+  ./build_in_container.sh 4.6.2 --android --minimum-installer-version 1.10.1 --minimum-ota-version 4.6.2
   ./build_in_container.sh 4.6.2 --payload --minimum-installer-version 1.10.1 --minimum-ota-version 4.6.2 --no-zip
   ./build_in_container.sh --shell
 
@@ -56,7 +57,7 @@ clean_native_configure_state() {
 # created without sdk.dir leaves host builds failing with "SDK location not found".
 prepare_local_properties_anchors() {
     host_sdk=
-    for project in RestoreMode Native RunYN Updater; do
+    for project in RestoreMode Native RunYN Updater Installer/android; do
         [ -n "$host_sdk" ] ||
             host_sdk=$(sed -n 's/^sdk\.dir=//p' "$ROOT/$project/local.properties" 2>/dev/null | tail -n 1)
     done
@@ -68,7 +69,7 @@ prepare_local_properties_anchors() {
         return 1
     fi
 
-    for project in Native RestoreMode RunYN Updater; do
+    for project in Native RestoreMode RunYN Updater Installer/android; do
         properties="$ROOT/$project/local.properties"
         [ -e "$properties" ] || : > "$properties"
         if ! grep -q '^sdk\.dir=' "$properties"; then
@@ -289,6 +290,7 @@ trap clean_native_configure_state EXIT
     --volume "$CACHE/local.properties:$ROOT/RestoreMode/local.properties:ro" \
     --volume "$CACHE/local.properties:$ROOT/RunYN/local.properties:ro" \
     --volume "$CACHE/local.properties:$ROOT/Updater/local.properties:ro" \
+    --volume "$CACHE/local.properties:$ROOT/Installer/android/local.properties:ro" \
     --env GRADLE_USER_HOME=/cache/gradle \
     "$tag" "$@"
 

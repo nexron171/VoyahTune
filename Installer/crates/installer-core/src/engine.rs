@@ -60,10 +60,22 @@ pub struct Engine {
     pub canbus_consent: Option<Arc<RemovalConsent>>,
     restart_loader: bool,
     runtime_maintenance: Option<RuntimeMaintenance>,
+    readiness_confirmed: bool,
 }
 impl Engine {
     pub fn new(
         adb_path: &Path,
+        payload: Payload,
+        serial: &str,
+        logs: &Path,
+        callback: EventCallback,
+        cancel: Arc<AtomicBool>,
+    ) -> Result<Self> {
+        Self::with_adb(Adb::new(adb_path, Events::quiet())?, payload, serial, logs, callback, cancel)
+    }
+
+    pub fn with_adb(
+        adb: Adb,
         payload: Payload,
         serial: &str,
         logs: &Path,
@@ -76,7 +88,8 @@ impl Engine {
             Some(&operation.dir.join("events.jsonl")),
             callback,
         )?;
-        let adb = Adb::new(adb_path, events)?.with_device(serial)?;
+        let mut adb = adb.with_device(serial)?;
+        adb.events = events;
         Ok(Self {
             adb,
             payload,
@@ -86,6 +99,7 @@ impl Engine {
             restore_cunba: false,
             restart_loader: false,
             runtime_maintenance: None,
+            readiness_confirmed: false,
         })
     }
     pub fn run(&mut self, request: Request) -> Result<()> {
@@ -109,7 +123,9 @@ impl Engine {
             }) {
                 self.warning(&error);
             }
-        } else if result.is_err() {
+        } else if result.is_err() && self.runtime_maintenance.as_ref().is_none_or(|maintenance| {
+            !maintenance.trace().contains(&RuntimeStep::Check)
+        }) {
             self.ignore("if [ -x /data/local/bin/voyahtune-updater ]; then setprop ctl.start voyahtune_updater; fi\n");
         }
         // Restart the loader only before the accepted final reboot.
@@ -127,8 +143,8 @@ impl Engine {
             Err(e) => json!({"success":false,"operationId":self.operation.id,"error":e,
                 "recovery":"Завершённые изменения могли сохраниться. Повторите установку или удаление после устранения указанной причины."}),
         };
-        if self.adb.step.as_deref() == Some("verify") || result.is_err() {
-            report["readinessConfirmed"] = json!(result.is_ok());
+        if self.readiness_confirmed || result.is_err() {
+            report["readinessConfirmed"] = json!(self.readiness_confirmed);
         }
         report["cunbaRestorationRequested"] = json!(self.restore_cunba);
         report["releaseVersion"] = json!(self.payload.manifest.release_version);
@@ -383,13 +399,7 @@ impl Engine {
                 e.shell("rm -f /data/local/voyahtune-updater/state.json /data/local/voyahtune-updater/.state.json.new\nsync\n")?;
                 Ok(())
             })?;
-            {
-                self.step(
-                    "packages",
-                    "Установка RestoreMode перед перезагрузкой",
-                    |e| e.packages(),
-                )?;
-            }
+            self.step("packages", "Установка RestoreMode и Updater", |e| e.packages())?;
             if r.options.fake_account {
                 self.step(
                     "fake-account",
@@ -402,28 +412,7 @@ impl Engine {
                 "Шрифты навигации приборки",
                 |e| e.navigation_fonts("apply"),
             )?;
-            self.step(
-                "reboot",
-                "Перезагрузка автомобиля",
-                |e| {
-                    e.shell("am force-stop ru.big.town.anative && am force-stop ru.big.town.restoremode\n")?;
-                    e.maintenance_step(RuntimeStep::Reboot, |engine| {
-                        engine.shell("if [ ! -d /data/local/voyahtune-application-backups/ru.big.town.anative ]; then rm -f /data/local/bin/voyahtune-update.block; fi\nsync\n")?;
-                        engine.raw(&["reboot"])?.checked("ADB не принял перезагрузку").map(|_| ())
-                    })?;
-                    e.restart_loader = false;
-                    Ok(())
-                },
-            )?;
-            self.step(
-                "verify",
-                "Проверка запуска Native и RestoreMode",
-                |e| {
-                    return e.maintenance_step(RuntimeStep::Check, |engine| {
-                        engine.verify_installation()
-                    });
-                },
-            )?;
+            self.finish_installation()?;
         } else {
             self.optional_step(
                 "navigation-fonts",
@@ -717,17 +706,26 @@ impl Engine {
         Ok(())
     }
     fn wait_boot(&self, checked: bool) -> Result<()> {
+        self.wait_boot_after(checked, None)
+    }
+
+    fn wait_boot_after(&self, checked: bool, previous_boot: Option<&str>) -> Result<()> {
         let wait = self.raw(&["wait-for-device"]);
         if checked {
             wait?.checked("ADB не вернулся после перезагрузки")?;
         }
         let mut booted = false;
         for _ in 0..60 {
-            if self
-                .shell("getprop sys.boot_completed\n")
-                .unwrap_or_default()
-                == "1"
-            {
+            if self.cancel.load(Ordering::Relaxed) {
+                return Err(Error::new("CANCELLED", "Ожидание загрузки ГУ остановлено"));
+            }
+            let finished = if let Some(previous_boot) = previous_boot {
+                self.adb.read("if [ \"$(getprop sys.boot_completed)\" = 1 ]; then cat /proc/sys/kernel/random/boot_id; fi\n")
+                    .is_ok_and(|boot| !boot.is_empty() && boot != previous_boot)
+            } else {
+                self.shell("getprop sys.boot_completed\n").is_ok_and(|value| value == "1")
+            };
+            if finished {
                 booted = true;
                 break;
             }
@@ -735,7 +733,7 @@ impl Engine {
         }
         if checked {
             if !booted {
-                return Err(self.fail("Android не завершил загрузку", "sys.boot_completed != 1"));
+                return Err(self.fail("Android не завершил загрузку", "sys.boot_completed or boot ID did not confirm boot"));
             }
             self.root_sequence(true)?;
         }
@@ -817,7 +815,7 @@ impl Engine {
     }
 
     fn freeze(&mut self) -> Result<()> {
-        self.runtime_maintenance = Some(RuntimeMaintenance::new(RuntimeOperation::Install));
+        self.runtime_maintenance = Some(RuntimeMaintenance::new(RuntimeOperation::UsbInstall));
         self.maintenance_step(RuntimeStep::Block, |engine| {
             engine
                 .shell(include_str!(

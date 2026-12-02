@@ -707,37 +707,9 @@ async fn retry_verification(app: tauri::AppHandle) -> Result<()> {
     .await
     .map_err(|error| Error::new("WORKER", "Ошибка проверки").detail(error))
     .and_then(|value| value);
-    // Keep the saved installation available after a transient USB failure.
-    if result.is_ok()
-        || result.as_ref().is_err_and(|error| {
-            matches!(
-                error.code.as_str(),
-                "READINESS_FAILED" | "NATIVE_DATA_INVALID"
-            )
-        })
-    {
-        finish_verification_state(&app, &result);
-    }
+    finish_verification_state(&app, &result);
     release(&app.state::<Runtime>());
-    result.map_err(|error| {
-        if matches!(
-            error.code.as_str(),
-            "READINESS_UNCONFIRMED"
-                | "READINESS_FAILED"
-                | "NATIVE_DATA_INVALID"
-                | "CANCELLED"
-                | "VERIFICATION_NOT_ALLOWED"
-        ) {
-            error
-        } else {
-            Error::new(
-                "READINESS_UNCONFIRMED",
-                "Не удалось повторить проверку готовности",
-            )
-            .detail(error)
-            .retry("Проверьте подключение автомобиля и повторите проверку.")
-        }
-    })
+    result
 }
 
 fn run_operation(

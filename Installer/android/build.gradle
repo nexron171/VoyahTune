@@ -1,0 +1,120 @@
+plugins {
+    id 'com.android.application' version '9.3.0'
+}
+
+if (JavaVersion.current() < JavaVersion.VERSION_25) {
+    throw new GradleException('Android Installer requires JDK 25 or newer to compile against Kadb')
+}
+
+abstract class BuildInstallerNative extends Exec {
+    @OutputDirectory
+    abstract DirectoryProperty getJniDirectory()
+}
+
+def installerVersion = new groovy.json.JsonSlurper().parse(file('../../versions.json')).installer
+if (!(installerVersion ==~ /(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]{0,2})\.(?:0|[1-9][0-9]{0,2})/)) {
+    throw new GradleException('Installer version must be major.minor.patch with minor and patch below 1000')
+}
+def (major, minor, patch) = installerVersion.tokenize('.').collect { it.toBigInteger() }
+def installerVersionCode = major * 1_000_000 + minor * 1000 + patch
+if (installerVersionCode < 1 || installerVersionCode > 2_100_000_000) {
+    throw new GradleException('Installer version is outside the Android versionCode range')
+}
+def expectedVersion = providers.environmentVariable('VOYAH_INSTALLER_VERSION').orNull
+if (expectedVersion != null && expectedVersion != installerVersion) {
+    throw new GradleException('VOYAH_INSTALLER_VERSION must match versions.json')
+}
+
+def supportedAbis = [debug: ['arm64-v8a'], release: ['arm64-v8a', 'x86_64']]
+def catalogUrl = providers.environmentVariable('VOYAH_CATALOG_URL').orNull?.trim()
+        ?: 'https://voyahtune.ru/api/v1/releases'
+
+android {
+    namespace 'ru.voyahtune.installer'
+    compileSdk 37
+    ndkVersion '28.2.13676358'
+
+    defaultConfig {
+        applicationId 'ru.voyahtune.installer'
+        minSdk 26
+        targetSdk 34
+        versionCode installerVersionCode.intValueExact()
+        versionName installerVersion
+        buildConfigField 'String', 'DEFAULT_CATALOG_URL', groovy.json.JsonOutput.toJson(catalogUrl)
+        testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    buildTypes {
+        debug {
+            applicationIdSuffix '.debug'
+            ndk.abiFilters.addAll(supportedAbis.debug)
+        }
+        release {
+            signingConfig signingConfigs.debug
+            ndk.abiFilters.addAll(supportedAbis.release)
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    packaging {
+        resources.merges += 'META-INF/LICENSE.md'
+    }
+}
+
+def signingKey = android.signingConfigs.debug.storeFile
+        ?: new File(System.getProperty('user.home'), '.android/debug.keystore')
+def requireReleaseKeystore = tasks.register('requireReleaseKeystore') {
+    doLast {
+        if (!signingKey.isFile()) {
+            throw new GradleException("Missing shared Native/RestoreMode signing key: ${signingKey}")
+        }
+    }
+}
+tasks.matching { it.name in ['preReleaseBuild', 'validateSigningRelease'] }.configureEach {
+    dependsOn(requireReleaseKeystore)
+}
+
+androidComponents {
+    def sdk = sdkComponents.sdkDirectory
+    onVariants(selector().all()) { variant ->
+        def buildType = variant.buildType
+        def abis = supportedAbis[buildType]
+        def nativeBuild = tasks.register("build${variant.name.capitalize()}InstallerNative", BuildInstallerNative) {
+            if (buildType == 'release') {
+                dependsOn(requireReleaseKeystore)
+            }
+            jniDirectory.set(layout.buildDirectory.dir("generated/installerJni/${variant.name}"))
+            // Cargo tracks the shared workspace and package resources incrementally.
+            outputs.upToDateWhen { false }
+            doFirst {
+                environment 'ANDROID_HOME', sdk.get().asFile.absolutePath
+                environment 'VOYAH_DESKTOP_CATALOG_URL', catalogUrl
+                commandLine 'sh', file('build-native.sh'), buildType, android.ndkVersion,
+                        jniDirectory.get().asFile, *abis
+            }
+        }
+        variant.sources.jniLibs.addGeneratedSourceDirectory(nativeBuild) { it.jniDirectory }
+    }
+}
+
+dependencies {
+    implementation('com.flyfishxu:kadb-android:2.1.5') {
+        // SPAKE2 is only needed for wireless pairing.
+        exclude group: 'com.github.Flyfish233', module: 'spake2-java'
+    }
+    implementation 'androidx.core:core:1.17.0'
+    implementation 'androidx.window:window-java:1.5.0'
+    testImplementation 'junit:junit:4.13.2'
+    androidTestImplementation 'androidx.test:core:1.7.0'
+    androidTestImplementation 'androidx.test:runner:1.7.0'
+    androidTestImplementation 'androidx.test.ext:junit:1.3.0'
+    androidTestImplementation 'androidx.test.espresso:espresso-core:3.7.0'
+}

@@ -1,0 +1,8 @@
+*.apk
+*.idsig
+*.so
+*.pem
+*.p12
+*.pkcs12
+/.android/
+/.kotlin/

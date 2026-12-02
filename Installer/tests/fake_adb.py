@@ -359,7 +359,7 @@ def main():
         elif args[0] == "path":
             path = s["packages"].get(args[-1])
             if path:
-                print("package:" + path)
+                print("package:" + str(remote(path)))
             else:
                 return 1
         elif args[0] == "install":
@@ -432,6 +432,15 @@ def main():
         except subprocess.TimeoutExpired:
             return 124
     elif name == "dumpsys":
+        if args == ["package", "ru.big.town.anative"]:
+            path = s["packages"].get(args[-1], "")
+            if path == "/system/priv-app/Native/Native.apk":
+                bootstrap = remote("/system/etc/voyahtune-ota-bootstrap.json")
+                if bootstrap.is_file():
+                    print("    versionName=" + json.loads(bootstrap.read_text())["version"])
+                print("    flags=[ SYSTEM ]\n    privateFlags=[ PRIVILEGED ]")
+            elif path.startswith("/data/app/"):
+                print("    flags=[ SYSTEM UPDATED_SYSTEM_APP ]\n    privateFlags=[]")
         print("Permissions:")
         if "canbusOwner" in s:
             print(" Permission [com.qinggan.permission.WRITE_CANBUS]")
@@ -463,11 +472,16 @@ def main():
             owners[str(Path(path).relative_to(root))] = args[0]
         save(s)
     elif name == "stat":
-        if args[:2] != ["-c", "%a:%u:%g"]:
+        if args[:1] != ["-c"] or args[1] not in ["%a:%u:%g", "%u:%g"]:
             raise RuntimeError(args)
         p = Path(args[2])
         owner = s.get("owners", {}).get(str(p.relative_to(root)), "0:0")
-        print(f"{p.stat().st_mode & 0o7777:o}:{owner}")
+        print(owner if args[1] == "%u:%g" else f"{p.stat().st_mode & 0o7777:o}:{owner}")
+    elif name == "ls":
+        if args[:1] == ["-Zd"] and args[-1].endswith("/ru.big.town.anative"):
+            print(f"u:object_r:privapp_data_file:s0 {args[-1]}")
+            return 0
+        return subprocess.run(["/bin/ls", *args]).returncode
     elif name == "am":
         if args[:1] == ["get-started-user-state"]:
             print("RUNNING_UNLOCKED")

@@ -27,16 +27,20 @@ pub(super) trait Transport {
 const SESSION_URL: &str = "https://voyahtune.ru/api/v1/installation_sessions";
 const CHUNK_URL: &str = "https://voyahtune.ru/api/v1/installation_log_chunks";
 
-struct HttpTransport {
+type Post<'a> = dyn Fn(&str, &str, &[u8]) -> Result<(), String> + 'a;
+pub(super) type BackgroundPost = dyn Fn(&str, &str, &[u8]) -> Result<(), String> + Send + Sync;
+
+struct HttpTransport<'a> {
     agent: ureq::Agent,
     session_url: String,
     chunk_url: String,
     initial_session: SessionInfo,
     directory: PathBuf,
     registered: bool,
+    post_override: Option<&'a Post<'a>>,
 }
 
-impl HttpTransport {
+impl HttpTransport<'_> {
     fn new(directory: PathBuf, initial_session: SessionInfo) -> Self {
         let agent = ureq::Agent::config_builder()
             .https_only(true)
@@ -57,11 +61,15 @@ impl HttpTransport {
             initial_session,
             directory,
             registered,
+            post_override: None,
         }
     }
 
     fn post(&self, url: &str, key: &str, value: &impl serde::Serialize) -> Result<(), String> {
         let body = serde_json::to_vec(value).map_err(|error| error.to_string())?;
+        if let Some(post) = self.post_override {
+            return post(url, key, &body);
+        }
         let response = self
             .agent
             .post(url)
@@ -92,7 +100,7 @@ impl HttpTransport {
     }
 }
 
-impl Transport for HttpTransport {
+impl Transport for HttpTransport<'_> {
     fn send(&mut self, chunk: &Chunk, _: Duration) -> Result<(), String> {
         self.register()?;
         self.post(&self.chunk_url, &chunk.chunk_id, chunk)
@@ -176,9 +184,11 @@ pub(super) fn start(
     directory: PathBuf,
     initial: SessionInfo,
     request_lock: Arc<Mutex<()>>,
+    post: Option<Arc<BackgroundPost>>,
 ) -> Option<JoinHandle<()>> {
     Some(thread::spawn(move || {
         let mut transport = HttpTransport::new(directory.clone(), initial);
+        transport.post_override = post.as_deref().map(|post| post as &Post<'_>);
         {
             let _request = request_lock.lock().unwrap();
             if let Err(error) = transport.register() {
@@ -196,6 +206,7 @@ pub(super) fn start(
     _: PathBuf,
     _: SessionInfo,
     _: Arc<Mutex<()>>,
+    _: Option<Arc<BackgroundPost>>,
 ) -> Option<JoinHandle<()>> {
     None
 }
@@ -206,6 +217,16 @@ pub(super) fn upload(
 ) -> crate::Result<UploadProgress> {
     let mut transport =
         HttpTransport::new(snapshot.directory.clone(), snapshot.initial_session.clone());
+    upload_with(snapshot, &mut transport, progress)
+}
+
+pub(super) fn upload_using(
+    snapshot: UploadSnapshot,
+    post: &Post<'_>,
+    progress: impl FnMut(UploadProgress),
+) -> crate::Result<UploadProgress> {
+    let mut transport = HttpTransport::new(snapshot.directory.clone(), snapshot.initial_session.clone());
+    transport.post_override = Some(post);
     upload_with(snapshot, &mut transport, progress)
 }
 
@@ -243,6 +264,38 @@ mod tests {
         io::{BufRead, BufReader, Read},
         net::TcpListener,
     };
+
+    #[test]
+    fn local_session_uploads_through_supplied_post_client() {
+        let directory = tempfile::tempdir().unwrap();
+        let session = InstallationLog::begin_local(directory.path(), None).unwrap();
+        session.finish(Status::Success, None).unwrap();
+        let calls = std::cell::RefCell::new(Vec::new());
+
+        let report = session
+            .upload_snapshot()
+            .unwrap()
+            .upload_using(
+                |url, key, body| {
+                    calls.borrow_mut().push((
+                        url.to_owned(),
+                        key.to_owned(),
+                        serde_json::from_slice::<serde_json::Value>(body).unwrap(),
+                    ));
+                    Ok(())
+                },
+                |_| {},
+            )
+            .unwrap();
+
+        let calls = calls.into_inner();
+        assert_eq!(calls[0].0, SESSION_URL);
+        assert_eq!(calls[0].1, session.info().session_id);
+        assert_eq!(calls[1].0, CHUNK_URL);
+        assert_eq!(calls[1].2["sessionId"], session.info().session_id);
+        assert_eq!(calls[1].2["finalChunk"], true);
+        assert_eq!(report.uploaded_chunks, report.total_chunks);
+    }
 
     #[derive(Default)]
     struct RecordingTransport {

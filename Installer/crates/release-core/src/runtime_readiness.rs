@@ -1,4 +1,5 @@
 use crate::{Error, Result};
+use serde::Deserialize;
 use std::{
     thread,
     time::{Duration, Instant},
@@ -10,10 +11,17 @@ pub const PROCESS_PROBE: &str =
     include_str!("../../../../Packaging/installer/common/installation-processes.sh");
 const STABILITY_WINDOW: Duration = Duration::from_secs(10);
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct RunningProcesses {
     native: u32,
     restore: u32,
+    updater: Option<u32>,
+}
+
+#[derive(Deserialize)]
+struct UpdaterHealth {
+    ok: bool,
+    pid: u32,
 }
 
 fn pending(message: impl Into<String>) -> Error {
@@ -31,6 +39,16 @@ impl RunningProcesses {
             .next_back()
             .and_then(|line| line.parse().ok())
             .unwrap_or(0);
+        let updater = lines.clone()
+            .find_map(|line| line.strip_prefix("updaterHealth="))
+            .map(|report| {
+                serde_json::from_str::<UpdaterHealth>(report)
+                    .ok()
+                    .filter(|health| health.ok && health.pid > 0)
+                    .map(|health| health.pid)
+                    .ok_or_else(|| pending("Ожидаем ответа root-службы OTA"))
+            })
+            .transpose()?;
         let health = lines.find_map(|line| {
             line.trim()
                 .strip_prefix("Result: Bundle[{")?
@@ -53,7 +71,7 @@ impl RunningProcesses {
         if restore == 0 || field("settingsReady") != Some("true") || field("error").is_some() {
             return Err(pending("Ожидаем ответа RestoreMode"));
         }
-        Ok(Self { native, restore })
+        Ok(Self { native, restore, updater })
     }
 }
 
@@ -99,7 +117,11 @@ pub fn wait_for_startup(
                 if now <= deadline && window.observe(processes, now) {
                     return Ok(());
                 }
-                last = pending("Наблюдаем 10 секунд за процессами Native и RestoreMode");
+                last = pending(if processes.updater.is_some() {
+                    "Наблюдаем 10 секунд за Native, RestoreMode и службой OTA"
+                } else {
+                    "Наблюдаем 10 секунд за процессами Native и RestoreMode"
+                });
             }
             Err(error) if error.code == "CANCELLED" => return Err(error),
             Err(error) => {

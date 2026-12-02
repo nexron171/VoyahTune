@@ -1,0 +1,14 @@
+[package]
+name = "voyahtune-installer-android"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+installer-core.workspace = true
+jni = { version = "0.22", default-features = false }
+serde_json.workspace = true
+tempfile.workspace = true

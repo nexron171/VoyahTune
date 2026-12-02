@@ -11,7 +11,8 @@ fn readiness_requires_a_live_native_service_and_responsive_restoremode() {
         RunningProcesses::parse(&valid).unwrap(),
         RunningProcesses {
             native: 10,
-            restore: 11
+            restore: 11,
+            updater: None,
         }
     );
     for invalid in [
@@ -25,6 +26,22 @@ fn readiness_requires_a_live_native_service_and_responsive_restoremode() {
     ] {
         assert!(RunningProcesses::parse(&invalid).is_err(), "{invalid}");
     }
+}
+
+#[test]
+fn usb_requires_a_responsive_updater_and_resets_the_window_if_it_restarts() {
+    let usb_sample = |updater| format!("updaterHealth={updater}\n{}", sample(10, 11));
+    for invalid in ["", "{}", r#"{"pid":20,"ok":false}"#, r#"{"pid":0,"ok":true}"#] {
+        assert!(RunningProcesses::parse(&usb_sample(invalid)).is_err());
+    }
+    let first = RunningProcesses::parse(&usb_sample(r#"{"pid":20,"ok":true}"#)).unwrap();
+    let restarted = RunningProcesses::parse(&usb_sample(r#"{"pid":21,"ok":true}"#)).unwrap();
+    let mut window = ProcessWindow::default();
+    let start = Instant::now();
+    assert!(!window.observe(first, start));
+    assert!(!window.observe(restarted, start + Duration::from_secs(9)));
+    assert!(!window.observe(restarted, start + Duration::from_secs(10)));
+    assert!(window.observe(restarted, start + Duration::from_secs(19)));
 }
 
 #[test]

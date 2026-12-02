@@ -201,6 +201,18 @@ pub fn disable(
     logs: &Path,
     callback: EventCallback,
 ) -> Result<Outcome> {
+    let adb = Adb::new(adb_path, Events::quiet())?;
+    disable_with_adb(adb, payload, serial, confirmed, logs, callback)
+}
+
+pub fn disable_with_adb(
+    adb: Adb,
+    payload: &Payload,
+    serial: &str,
+    confirmed: bool,
+    logs: &Path,
+    callback: EventCallback,
+) -> Result<Outcome> {
     if !confirmed || payload.manifest.removal_only {
         return Err(Error::new(
             "CUNBA_CONSENT_REQUIRED",
@@ -214,7 +226,8 @@ pub fn disable(
         Some(&operation.dir.join("events.jsonl")),
         callback,
     )?;
-    let adb = Adb::new(adb_path, events)?.with_device(serial)?;
+    let mut adb = adb.with_device(serial)?;
+    adb.events = events;
     let result: Result<()> = (|| {
         adb.require_single()?;
         root(&adb)?;

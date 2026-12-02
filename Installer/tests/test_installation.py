@@ -25,6 +25,56 @@ class InstallationTests(unittest.TestCase):
         self.assertEqual(result.returncode == 0, success, result.stdout[-3500:])
         return fixture
 
+    def test_clean_install_registers_then_checks_before_final_reboot(self):
+        fixture = self.apply("install")
+        calls = fixture.calls()
+        reboots = [index for index, call in enumerate(calls) if call["args"] == ["reboot"]]
+        checks = [
+            index for index, call in enumerate(calls)
+            if (call["script"] or "").startswith("check_updater=1\n")
+        ]
+        self.assertEqual(len(reboots), 2)
+        self.assertTrue(checks)
+        self.assertLess(reboots[0], checks[0])
+        self.assertLess(checks[-1], reboots[1])
+        self.assertEqual(reboots[1], len(calls) - 1)
+
+    def test_broken_native_de_is_recreated_and_apps_are_restarted_before_reboot(self):
+        package = "ru.big.town.anative"
+
+        def seed(fixture):
+            fixture.state["packages"][package] = "/system/priv-app/Native/Native.apk"
+            fixture.state["updater"] = "running"
+            fixture.write_state()
+            ce = fixture.device / f"data/user/0/{package}/preferences"
+            ce.parent.mkdir(parents=True)
+            ce.write_text("keep")
+
+        fixture = self.apply("install", seed=seed)
+        calls = fixture.calls()
+        launches = [
+            index for index, call in enumerate(calls)
+            if (call["script"] or "").startswith("request_native_start=1\n")
+        ]
+        repair = next(
+            index for index, call in enumerate(calls)
+            if "verify_native_de_metadata=1" in (call["script"] or "")
+        )
+        self.assertEqual(len(launches), 2)
+        self.assertLess(launches[0], repair)
+        self.assertLess(repair, launches[1])
+        self.assertEqual(fixture.read_state()["reboots"], 1)
+        self.assertEqual(calls[-1]["args"], ["reboot"])
+        self.assertTrue((fixture.device / f"data/user_de/0/{package}").is_dir())
+        self.assertEqual((fixture.device / f"data/user/0/{package}/preferences").read_text(), "keep")
+
+    def test_failed_pre_reboot_check_does_not_send_final_reboot(self):
+        fixture = self.apply("install", {"failShell": "verify_native_de_metadata=1"}, success=False)
+        self.assertTrue(any(
+            "verify_native_de_metadata=1" in (call["script"] or "") for call in fixture.calls()
+        ))
+        self.assertEqual(fixture.read_state()["reboots"], 1)
+
     def test_install_repairs_restrictive_directory_permissions(self):
         def seed(f):
             for path in ["data/local", "data/local/bin", "data/local/tmp"]:
@@ -187,7 +237,7 @@ class InstallationTests(unittest.TestCase):
         result = f.apply(f.plan("install"))
         f.assert_app_data(True)
         self.assertFalse((f.device / "data/local/voyahtune-application-backups").exists())
-        self.assertEqual(f.read_state()["reboots"], 2)
+        self.assertEqual(f.read_state()["reboots"], 3)
         self.assertIn("package-reset", result.stdout)
 
     def test_backup_failure_prevents_signature_uninstall(self):

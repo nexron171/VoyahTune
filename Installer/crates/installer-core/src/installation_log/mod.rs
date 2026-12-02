@@ -121,6 +121,14 @@ impl UploadSnapshot {
     pub fn upload(self, progress: impl FnMut(UploadProgress)) -> Result<UploadProgress> {
         transport::upload(self, progress)
     }
+
+    pub fn upload_using(
+        self,
+        post: impl Fn(&str, &str, &[u8]) -> std::result::Result<(), String>,
+        progress: impl FnMut(UploadProgress),
+    ) -> Result<UploadProgress> {
+        transport::upload_using(self, &post, progress)
+    }
 }
 
 struct State {
@@ -150,6 +158,37 @@ pub struct InstallationLog(Arc<Shared>);
 
 impl InstallationLog {
     pub fn begin(root: &Path, adb_path: &Path, release: Option<Value>) -> Result<Self> {
+        Self::begin_inner(root, Some(adb_path), None, release)
+    }
+
+    pub fn begin_local(root: &Path, release: Option<Value>) -> Result<Self> {
+        Self::begin_inner(root, None, None, release)
+    }
+
+    pub fn begin_connected(
+        root: &Path,
+        release: Option<Value>,
+        serial: &str,
+        shell: impl Fn(&str, &str) -> std::result::Result<String, String> + Send + 'static,
+        post: impl Fn(&str, &str, &[u8]) -> std::result::Result<(), String> + Send + Sync + 'static,
+    ) -> Result<Self> {
+        let session = Self::begin_inner(root, None, Some(Arc::new(post)), release)?;
+        if let Err(error) = session.bind_device(serial) {
+            let _ = session.finish(Status::Error, serde_json::to_value(&error).ok());
+            return Err(error);
+        }
+        *session.0.collector.lock().unwrap() = Some(logcat::start_polling(
+            Arc::downgrade(&session.0), serial.to_owned(), shell,
+        ));
+        Ok(session)
+    }
+
+    fn begin_inner(
+        root: &Path,
+        adb_path: Option<&Path>,
+        post: Option<Arc<transport::BackgroundPost>>,
+        release: Option<Value>,
+    ) -> Result<Self> {
         fs::create_dir_all(root)?;
         let directory = tempfile::Builder::new()
             .prefix("installation-")
@@ -194,12 +233,11 @@ impl InstallationLog {
         recovery::write_json(&directory.join("session-request.json"), &info)?;
         let (sender, receiver) = mpsc::channel();
         let request_lock = Arc::new(Mutex::new(()));
-        let delivery = transport::start(
-            receiver,
-            directory.clone(),
-            info.clone(),
-            request_lock.clone(),
-        );
+        let delivery = if adb_path.is_some() || post.is_some() {
+            transport::start(receiver, directory.clone(), info.clone(), request_lock.clone(), post)
+        } else {
+            None
+        };
         let session = Self(Arc::new(Shared {
             directory,
             state: Mutex::new(State {
@@ -243,10 +281,11 @@ impl InstallationLog {
             }
             drop(shared);
         }));
-        *session.0.collector.lock().unwrap() = Some(logcat::start(
-            Arc::downgrade(&session.0),
-            adb_path.to_owned(),
-        ));
+        if let Some(adb_path) = adb_path {
+            *session.0.collector.lock().unwrap() = Some(logcat::start(
+                Arc::downgrade(&session.0), adb_path.to_owned(),
+            ));
+        }
         Ok(session)
     }
 

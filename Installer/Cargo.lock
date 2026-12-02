@@ -4442,6 +4442,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "voyahtune-installer-android"
+version = "1.11.1"
+dependencies = [
+ "installer-core",
+ "jni 0.22.4",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "vswhom"
 version = "0.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

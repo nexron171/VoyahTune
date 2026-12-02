@@ -18,8 +18,8 @@ const installStepIds = [
   "dns",
   "updater-bootstrap",
   "packages",
-  "reboot",
   "verify",
+  "reboot",
 ];
 const steps = (ids) => ids.map((id) => ({ id, title: id }));
 const installSteps = steps(installStepIds);
@@ -37,7 +37,7 @@ test("full installation has four stages and advances within a stage", () => {
       "Подготовка автомобиля",
       "Установка компонентов",
       "Настройка системы",
-      "Перезапуск и проверка",
+      "Проверка и перезапуск",
     ],
   );
   assert.equal(initial.percent, 0);
@@ -75,11 +75,18 @@ test("duplicate and unrelated completions do not inflate progress", () => {
 });
 
 test("verification retry stays below 100 until the final step completes", () => {
+  const retrying = getOperationProgress(
+    installSteps,
+    "install",
+    installStepIds.slice(0, -2),
+    "verify",
+  );
+  assert.equal(retrying.percent, 88);
   const progress = getOperationProgress(
     installSteps,
     "install",
     installStepIds.slice(0, -1),
-    "verify",
+    "reboot",
   );
   assert.equal(progress.percent, 94);
   assert.deepEqual(
@@ -92,7 +99,7 @@ test("verification retry stays below 100 until the final step completes", () => 
     installSteps,
     "install",
     installStepIds,
-    "verify",
+    "reboot",
   );
   assert.equal(finished.percent, 100);
   assert.ok(finished.stages.every((stage) => stage.completed && !stage.active));
@@ -111,7 +118,7 @@ test("both RestoreMode installation orders stay in the settings stage", () => {
     );
     assert.deepEqual(
       progress.stages.map((stage) => stage.title),
-      ["Установка компонентов", "Настройка системы", "Перезапуск и проверка"],
+      ["Установка компонентов", "Настройка системы", "Проверка и перезапуск"],
     );
     assert.equal(progress.stages[1].active, true);
   }
