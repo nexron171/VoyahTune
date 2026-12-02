@@ -12,6 +12,9 @@ public final class ScreenBrightnessSettings {
     public static final String ADAPTIVE = "screenBrightnessAdaptive";
     public static final String NIGHT_THRESHOLD = "screenBrightnessNightThreshold";
     public static final int DEFAULT_NIGHT_THRESHOLD = 1;
+    public static final int MAX_SENSOR_LEVEL = 10;
+    private static final int LEGACY_MAX_SENSOR_LEVEL = 7;
+    private static final String EXPANDED_LEVELS_HEADER = "levels-0-10\n";
     public static final String MANUAL = "ru.big.town.anative.SCREEN_BRIGHTNESS_MANUAL";
     public static final String MANUAL_METHOD = "screenBrightnessManual";
     public static final String LEARN_METHOD = "learnScreenBrightness";
@@ -21,7 +24,10 @@ public final class ScreenBrightnessSettings {
     public static final String ACTION_STATUS = "ru.big.town.anative.SCREEN_BRIGHTNESS_STATUS";
     public static final String ACTION_REQUEST = "ru.big.town.anative.SCREEN_BRIGHTNESS_REQUEST";
     public static final String DEFAULT_RULES =
-            "level0,eq,0,20\nlevel1,eq,1,20\nlevel2,eq,2,50\nlevel3,eq,3,80\nlevel4,eq,4,80\nlevel5,eq,5,100\nlevel6,eq,6,100\nlevel7,eq,7,100";
+            EXPANDED_LEVELS_HEADER
+                    + "level0,eq,0,20\nlevel1,eq,1,20\nlevel2,eq,2,50\nlevel3,eq,3,80\n"
+                    + "level4,eq,4,80\nlevel5,eq,5,100\nlevel6,eq,6,100\nlevel7,eq,7,100\n"
+                    + "level8,eq,8,100\nlevel9,eq,9,100\nlevel10,eq,10,100";
     public static final String[] OPERATORS = {"ge", "gt", "le", "lt", "eq"};
     public static final String[] SYMBOLS = {"≥", ">", "≤", "<", "="};
 
@@ -43,7 +49,7 @@ public final class ScreenBrightnessSettings {
                     || !id.matches("[A-Za-z0-9_-]+")
                     || !validOperator(operator)
                     || threshold < 0
-                    || threshold > 7
+                    || threshold > MAX_SENSOR_LEVEL
                     || percent < 1
                     || percent > 100) {
                 throw new IllegalArgumentException("Invalid screen brightness rule");
@@ -81,8 +87,12 @@ public final class ScreenBrightnessSettings {
         }
     }
 
+    public static int normalizeSensorLevel(int reading) {
+        return reading < 0 ? -1 : Math.min(reading, MAX_SENSOR_LEVEL);
+    }
+
     public static Rule matchingRule(List<Rule> rules, int level) {
-        if (level < 0 || level > 7) {
+        if (level < 0 || level > MAX_SENSOR_LEVEL) {
             return null;
         }
         for (Rule rule : rules) {
@@ -96,6 +106,9 @@ public final class ScreenBrightnessSettings {
     public static List<Rule> decode(String encoded) {
         if (encoded == null) {
             throw new IllegalArgumentException("Missing brightness rules");
+        }
+        if (encoded.startsWith(EXPANDED_LEVELS_HEADER)) {
+            encoded = encoded.substring(EXPANDED_LEVELS_HEADER.length());
         }
         if (encoded.isEmpty()) {
             return Collections.emptyList();
@@ -144,23 +157,33 @@ public final class ScreenBrightnessSettings {
     }
 
     public static List<Rule> levels(String encoded) {
-        List<Rule> legacy = decode(encoded);
+        List<Rule> rules = decode(encoded);
+        int savedMaximum = savedMaximum(encoded, rules);
         List<Rule> result = new ArrayList<>();
         int minimumPercent = 1;
-        for (int level = 0; level <= 7; level++) {
-            Rule matched = matchingRule(legacy, level);
+        for (int level = 0; level <= savedMaximum; level++) {
+            Rule matched = matchingRule(rules, level);
             if (matched != null) {
                 minimumPercent = Math.max(minimumPercent, matched.percent);
                 result.add(new Rule("level" + level, "eq", level, minimumPercent));
             }
         }
+        for (int level = savedMaximum + 1; level <= MAX_SENSOR_LEVEL; level++) {
+            result.add(new Rule("level" + level, "eq", level, 100));
+        }
         return Collections.unmodifiableList(result);
+    }
+
+    public static String encodeLevels(List<Rule> levels) {
+        // Distinguish deleted upper levels from tables saved before those levels existed.
+        return EXPANDED_LEVELS_HEADER + encode(levels);
     }
 
     public static int nightThreshold(String encoded) {
         int threshold = -1;
         List<Rule> rules = decode(encoded);
-        for (int level = 0; level <= 7; level++) {
+        int savedMaximum = savedMaximum(encoded, rules);
+        for (int level = 0; level <= savedMaximum; level++) {
             Rule matched = matchingRule(rules, level);
             if (matched != null && matched.night) {
                 threshold = level;
@@ -170,22 +193,31 @@ public final class ScreenBrightnessSettings {
     }
 
     public static String calibrate(String encoded, int sensor, int percent) {
-        if (sensor < 0 || sensor > 7 || percent < 1 || percent > 100) {
+        int level = normalizeSensorLevel(sensor);
+        if (level < 0 || percent < 1 || percent > 100) {
             throw new IllegalArgumentException("Invalid brightness calibration");
         }
         List<Rule> result = new ArrayList<>();
         for (Rule rule : levels(encoded)) {
-            if (rule.threshold == sensor) {
+            if (rule.threshold == level) {
                 continue;
             }
-            int adjustedPercent = rule.threshold < sensor
+            int adjustedPercent = rule.threshold < level
                     ? Math.min(rule.percent, percent)
                     : Math.max(rule.percent, percent);
             result.add(new Rule(rule.id, rule.operator, rule.threshold, adjustedPercent));
         }
-        result.add(new Rule("level" + sensor, "eq", sensor, percent));
+        result.add(new Rule("level" + level, "eq", level, percent));
         result.sort(Comparator.comparingInt(rule -> rule.threshold));
-        return encode(result);
+        return encodeLevels(result);
+    }
+
+    private static int savedMaximum(String encoded, List<Rule> rules) {
+        if (encoded.startsWith(EXPANDED_LEVELS_HEADER)
+                || rules.stream().anyMatch(rule -> rule.threshold > LEGACY_MAX_SENSOR_LEVEL)) {
+            return MAX_SENSOR_LEVEL;
+        }
+        return LEGACY_MAX_SENSOR_LEVEL;
     }
 
     private static boolean validOperator(String operator) {

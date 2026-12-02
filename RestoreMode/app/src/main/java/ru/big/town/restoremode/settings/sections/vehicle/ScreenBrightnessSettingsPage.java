@@ -6,12 +6,15 @@ import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewParent;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.SeekBar;
 import android.widget.Spinner;
 import android.widget.TextView;
+
+import androidx.appcompat.widget.AppCompatSeekBar;
 
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
@@ -30,8 +33,10 @@ import java.util.List;
 
 /** One editable brightness percentage for each ambient-light level. */
 final class ScreenBrightnessSettingsPage {
-    private static final int[] SENSOR_LEVELS = {0, 1, 2, 3, 4, 5, 6, 7};
-    private static final int[] PERCENTAGES = percentages();
+    private static final int[] SENSOR_LEVELS =
+            consecutiveValues(0, ScreenBrightnessSettings.MAX_SENSOR_LEVEL);
+    private static final int[] PERCENTAGES = consecutiveValues(1, 100);
+    private static final String SENSOR_RANGE = "0–" + ScreenBrightnessSettings.MAX_SENSOR_LEVEL;
     private final Activity activity;
     private final SharedPreferences preferences;
     private final Runnable changed;
@@ -61,17 +66,18 @@ final class ScreenBrightnessSettingsPage {
         contents.add(heading);
         contents.add(components.row(
                 "Регулировать яркость экрана",
-                "Все экраны следуют датчику освещённости (0–7).",
+                "Все экраны следуют датчику освещённости (" + SENSOR_RANGE + ").",
                 toggle(ScreenBrightnessSettings.ENABLED, false)));
         statusView = components.text(statusText(), 17, 0xff9aaac0);
         contents.add(statusView);
         contents.add(components.row(
                 "Адаптивная яркость",
-                "При включении этой настройки меняйте яркость экрана до комфортного уровня и VoyahTune автоматически запомнит эту яркость для текущей обстановки",
+                "При включении этой настройки меняйте яркость экрана до комфортного уровня "
+                        + "и VoyahTune автоматически запомнит эту яркость для текущей обстановки",
                 toggle(ScreenBrightnessSettings.ADAPTIVE, true)));
         contents.add(components.row(
                 "Ночной режим если яркость ниже или равна значению:",
-                "Уровень датчика освещённости (0–7)",
+                "Уровень датчика освещённости (" + SENSOR_RANGE + ")",
                 nightThreshold()));
         for (ScreenBrightnessSettings.Rule rule : ScreenBrightnessSettings.levels(encoded())) {
             contents.add(levelRow(rule));
@@ -85,10 +91,14 @@ final class ScreenBrightnessSettingsPage {
 
     private Spinner nightThreshold() {
         Spinner threshold = new Spinner(activity);
+        List<String> levels = new ArrayList<>();
+        for (int level : SENSOR_LEVELS) {
+            levels.add(Integer.toString(level));
+        }
         threshold.setAdapter(new ArrayAdapter<>(
                 activity,
                 android.R.layout.simple_spinner_dropdown_item,
-                new String[] {"0", "1", "2", "3", "4", "5", "6", "7"}));
+                levels));
         int saved = preferences.getInt(
                 ScreenBrightnessSettings.NIGHT_THRESHOLD,
                 ScreenBrightnessSettings.nightThreshold(encoded()));
@@ -124,7 +134,7 @@ final class ScreenBrightnessSettingsPage {
             List<ScreenBrightnessSettings.Rule> levels =
                     new ArrayList<>(ScreenBrightnessSettings.levels(encoded()));
             levels.removeIf(level -> level.threshold == rule.threshold);
-            save(ScreenBrightnessSettings.encode(levels));
+            save(ScreenBrightnessSettings.encodeLevels(levels));
         });
         LinearLayout.LayoutParams deleteLayout = new LinearLayout.LayoutParams(-2, -2);
         deleteLayout.leftMargin = components.dp(16);
@@ -160,7 +170,9 @@ final class ScreenBrightnessSettingsPage {
 
     void release(View row) {
         if (statusView == null) return;
-        for (android.view.ViewParent parent = statusView.getParent(); parent instanceof View; parent = parent.getParent()) {
+        for (ViewParent parent = statusView.getParent();
+                parent instanceof View;
+                parent = parent.getParent()) {
             if (parent == row) {
                 statusView = null;
                 return;
@@ -181,11 +193,12 @@ final class ScreenBrightnessSettingsPage {
 
     private String statusText() {
         if (!preferences.getBoolean(ScreenBrightnessSettings.ENABLED, false)) return "Выключено";
-        return "Датчик: " + (sensor >= 0 && sensor <= 7 ? sensor : "—") + " · " + status;
+        return "Датчик: " + (sensor >= 0 ? sensor : "—") + " · " + status;
     }
 
     private String encoded() {
-        return preferences.getString(ScreenBrightnessSettings.RULES, ScreenBrightnessSettings.DEFAULT_RULES);
+        return preferences.getString(
+                ScreenBrightnessSettings.RULES, ScreenBrightnessSettings.DEFAULT_RULES);
     }
 
     private Button button(String title, Runnable action) {
@@ -196,23 +209,30 @@ final class ScreenBrightnessSettingsPage {
     }
 
     private void edit(int existingLevel, int initialPercent) {
-        RuleSlider level = new RuleSlider("Уровень датчика", "От 0 до 7 · шаг 1", "", SENSOR_LEVELS,
+        RuleSlider level = new RuleSlider(
+                "Уровень датчика", SENSOR_RANGE + " · шаг 1", "", SENSOR_LEVELS,
                 existingLevel < 0 ? 0 : existingLevel);
-        RuleSlider percent = new RuleSlider("Яркость экранов", "От 1 до 100% · шаг 1", "%", PERCENTAGES, initialPercent);
+        RuleSlider percent = new RuleSlider(
+                "Яркость экранов", "От 1 до 100% · шаг 1", "%", PERCENTAGES, initialPercent);
         new MaterialAlertDialogBuilder(activity, R.style.SettingsDialog)
                 .setTitle(existingLevel < 0 ? "Добавить уровень" : "Изменить яркость")
                 .setView(components.card(level, percent))
                 .setNegativeButton("Отмена", null)
                 .setPositiveButton("Сохранить", (dialog, which) -> {
-                    List<ScreenBrightnessSettings.Rule> levels = new ArrayList<>(ScreenBrightnessSettings.levels(encoded()));
+                    List<ScreenBrightnessSettings.Rule> levels =
+                            new ArrayList<>(ScreenBrightnessSettings.levels(encoded()));
                     if (existingLevel >= 0) levels.removeIf(rule -> rule.threshold == existingLevel);
-                    save(ScreenBrightnessSettings.calibrate(ScreenBrightnessSettings.encode(levels), level.getValue(), percent.getValue()));
+                    save(ScreenBrightnessSettings.calibrate(
+                            ScreenBrightnessSettings.encodeLevels(levels),
+                            level.getValue(), percent.getValue()));
                 }).show();
     }
 
-    private static int[] percentages() {
-        int[] values = new int[100];
-        for (int index = 0; index < values.length; index++) values[index] = index + 1;
+    private static int[] consecutiveValues(int first, int last) {
+        int[] values = new int[last - first + 1];
+        for (int index = 0; index < values.length; index++) {
+            values[index] = first + index;
+        }
         return values;
     }
 
@@ -230,7 +250,7 @@ final class ScreenBrightnessSettingsPage {
             label.setBackgroundResource(R.drawable.settings_pill);
             addView(components.row(title, description, label));
 
-            SeekBar slider = new androidx.appcompat.widget.AppCompatSeekBar(activity);
+            SeekBar slider = new AppCompatSeekBar(activity);
             slider.setMax(choices.length - 1);
             slider.setKeyProgressIncrement(1);
             int nearest = 0;

@@ -18,13 +18,13 @@ public class ScreenBrightnessControllerTest {
 
     @Test
     public void exampleCoversEverySensorLevelAndHonorsBoundaries() {
-        int[] targets = {20, 20, 50, 80, 80, 100, 100, 100};
-        for (int level = 0; level <= 7; level++) {
+        int[] targets = {20, 20, 50, 80, 80, 100, 100, 100, 100, 100, 100};
+        for (int level = 0; level < targets.length; level++) {
             assertEquals(
                     targets[level], ScreenBrightnessSettings.matchingRule(defaults, level).percent);
         }
         assertNull(ScreenBrightnessSettings.matchingRule(defaults, -1));
-        assertNull(ScreenBrightnessSettings.matchingRule(defaults, 8));
+        assertNull(ScreenBrightnessSettings.matchingRule(defaults, 11));
     }
 
     @Test
@@ -71,7 +71,7 @@ public class ScreenBrightnessControllerTest {
     public void rejectsCorruptConfigurationInsteadOfPartiallyApplyingIt() {
         for (String invalid :
                 Arrays.asList(
-                        "r,ge,8,20",
+                        "r,ge,11,20",
                         "r,ge,-1,20",
                         "r,ge,2,0",
                         "r,ge,2,101",
@@ -107,7 +107,44 @@ public class ScreenBrightnessControllerTest {
         assertEquals(60, controller.reconcile(screens, defaults, -1, () -> true).target);
         assertEquals(60, controller.reconcile(screens, new ArrayList<>(), 7, () -> true).target);
         assertEquals(20, controller.reconcile(screens, defaults, 1, () -> true).target);
-        assertEquals(20, controller.reconcile(screens, defaults, 255, () -> true).target);
+        assertEquals(20, controller.reconcile(screens, defaults, -1, () -> true).target);
+    }
+
+    @Test
+    public void brightReadingsRestoreDayModeAfterTunnel() throws Exception {
+        List<ScreenBrightnessSettings.Rule> rules = ScreenBrightnessSettings.levels(
+                "tunnel,eq,1,20\nday,eq,7,70");
+        for (int exitLevel : new int[] {8, 9, 10, 11, 255}) {
+            FakeScreens screens = new FakeScreens();
+            ScreenBrightnessController controller = new ScreenBrightnessController();
+
+            assertTrue(controller.reconcile(screens, rules, 1, 1, () -> true).night);
+            assertTrue(controller.reconcile(screens, rules, -1, 1, () -> true).night);
+            ScreenBrightnessController.Result outside =
+                    controller.reconcile(screens, rules, exitLevel, 1, () -> true);
+
+            assertFalse("Sensor level " + exitLevel, outside.night);
+            assertEquals(100, outside.target);
+            assertEquals(3, outside.confirmed);
+        }
+    }
+
+    @Test
+    public void readingAboveMaximumUsesCalibratedLevelTenAndInclusiveNightThreshold()
+            throws Exception {
+        String calibrated = ScreenBrightnessSettings.calibrate(
+                ScreenBrightnessSettings.DEFAULT_RULES, 10, 87);
+        List<ScreenBrightnessSettings.Rule> rules = ScreenBrightnessSettings.levels(calibrated);
+        ScreenBrightnessController controller = new ScreenBrightnessController();
+        FakeScreens screens = new FakeScreens();
+
+        assertTrue(controller.reconcile(screens, rules, 8, 8, () -> true).night);
+        ScreenBrightnessController.Result outside =
+                controller.reconcile(screens, rules, 40, 9, () -> true);
+        assertFalse(outside.night);
+        assertEquals(87, outside.target);
+        assertEquals(3, outside.confirmed);
+        assertTrue(controller.reconcile(screens, rules, 40, 10, () -> true).night);
     }
 
     @Test

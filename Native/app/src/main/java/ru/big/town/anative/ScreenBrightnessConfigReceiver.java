@@ -3,6 +3,7 @@ package ru.big.town.anative;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.util.Log;
 
 import ru.big.town.common.ScreenBrightnessSettings;
@@ -13,43 +14,41 @@ public final class ScreenBrightnessConfigReceiver extends BroadcastReceiver {
     public void onReceive(Context context, Intent intent) {
         if (intent == null) return;
         if (ScreenBrightnessSettings.MANUAL.equals(intent.getAction())) {
-            context.startForegroundService(new Intent(context, ScreenBrightnessService.class)
-                    .putExtra("manualPercent", intent.getIntExtra("percent", -1))
-                    .putExtra("manualScreen", intent.getIntExtra("screen", -1))
-                    .putExtra("manualSensor", LightSensorService.lastKnownLevel()));
+            context.startForegroundService(
+                    new Intent(context, ScreenBrightnessService.class)
+                            .putExtra("manualPercent", intent.getIntExtra("percent", -1))
+                            .putExtra("manualScreen", intent.getIntExtra("screen", -1))
+                            .putExtra("manualSensor", LightSensorService.lastKnownLevel()));
             return;
         }
         if (!ScreenBrightnessSettings.ACTION_CONFIG.equals(intent.getAction())) return;
         String rules = intent.getStringExtra(ScreenBrightnessSettings.RULES);
+        int threshold;
         try {
-            ScreenBrightnessSettings.decode(rules);
-            int threshold = intent.getIntExtra(ScreenBrightnessSettings.NIGHT_THRESHOLD,
+            threshold = intent.getIntExtra(
+                    ScreenBrightnessSettings.NIGHT_THRESHOLD,
                     ScreenBrightnessSettings.nightThreshold(rules));
-            if (threshold < 0 || threshold > 7) throw new IllegalArgumentException("Invalid night threshold");
+            if (threshold < 0 || threshold > ScreenBrightnessSettings.MAX_SENSOR_LEVEL) {
+                throw new IllegalArgumentException("Invalid night threshold");
+            }
         } catch (IllegalArgumentException error) {
             Log.w("ScreenBrightness", "Rejected invalid configuration", error);
             return;
         }
-        android.content.SharedPreferences preferences =
+        SharedPreferences preferences =
                 context.getSharedPreferences("NativePrefs", Context.MODE_PRIVATE);
+        boolean enabled = intent.getBooleanExtra(ScreenBrightnessSettings.ENABLED, false);
+        SharedPreferences.Editor editor = preferences.edit();
         if (preferences.getBoolean(ScreenBrightnessSettings.ENABLED, false)
-                && !intent.getBooleanExtra(ScreenBrightnessSettings.ENABLED, false)) {
-            preferences
-                    .edit()
-                    .putBoolean(ScreenBrightnessModeController.RESTORE_PENDING, true)
-                    .apply();
+                && !enabled) {
+            editor.putBoolean(ScreenBrightnessModeController.RESTORE_PENDING, true);
         }
-        context.getSharedPreferences("NativePrefs", Context.MODE_PRIVATE)
-                .edit()
-                .putBoolean(
-                        ScreenBrightnessSettings.ENABLED,
-                        intent.getBooleanExtra(ScreenBrightnessSettings.ENABLED, false))
+        editor.putBoolean(ScreenBrightnessSettings.ENABLED, enabled)
                 .putString(ScreenBrightnessSettings.RULES, rules)
-                .putBoolean(ScreenBrightnessSettings.ADAPTIVE,
+                .putBoolean(
+                        ScreenBrightnessSettings.ADAPTIVE,
                         intent.getBooleanExtra(ScreenBrightnessSettings.ADAPTIVE, true))
-                .putInt(ScreenBrightnessSettings.NIGHT_THRESHOLD,
-                        intent.getIntExtra(ScreenBrightnessSettings.NIGHT_THRESHOLD,
-                                ScreenBrightnessSettings.nightThreshold(rules)))
+                .putInt(ScreenBrightnessSettings.NIGHT_THRESHOLD, threshold)
                 .apply();
         Context application = context.getApplicationContext();
         // Restore can hold the observation lock while querying a remote settings provider.

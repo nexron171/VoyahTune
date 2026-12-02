@@ -8,6 +8,8 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
+import android.net.Uri;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.IBinder;
@@ -16,10 +18,11 @@ import android.util.Log;
 
 import androidx.core.app.NotificationCompat;
 
+import java.util.Collections;
+import java.util.List;
+
 import ru.big.town.common.BrightnessWidgetProtocol;
 import ru.big.town.common.ScreenBrightnessSettings;
-
-import java.util.List;
 
 public final class ScreenBrightnessService extends Service {
     private static final String TAG = "ScreenBrightness";
@@ -79,20 +82,23 @@ public final class ScreenBrightnessService extends Service {
                             }
                         }
                         if (!enabled) {
+                            boolean paused = BrightnessWidgetProtocol.paused(override);
                             boolean confirmed =
                                     ScreenBrightnessModeController.apply(
                                             transport,
                                             override,
                                             () ->
-                                                    active && currentOverride() == override
-                                                            && (!preferences.getBoolean(ScreenBrightnessSettings.ENABLED, false)
-                                                                || BrightnessWidgetProtocol.paused(override)));
+                                                    active
+                                                            && currentOverride() == override
+                                                            && (paused || !preferences.getBoolean(
+                                                                    ScreenBrightnessSettings.ENABLED,
+                                                                    false)));
                             if (!confirmed) {
                                 throw new IllegalStateException(
                                         "OEM brightness mode not confirmed");
                             }
-                            if (preferences.getBoolean(ScreenBrightnessSettings.ENABLED, false)
-                                    && !BrightnessWidgetProtocol.paused(override)) return;
+                            if (!paused && preferences.getBoolean(
+                                    ScreenBrightnessSettings.ENABLED, false)) return;
                             if (!preferences
                                     .edit()
                                     .putBoolean(
@@ -100,8 +106,9 @@ public final class ScreenBrightnessService extends Service {
                                     .commit()) {
                                 throw new IllegalStateException("Cannot persist mode restoration");
                             }
-                            status = BrightnessWidgetProtocol.paused(override)
-                                    ? (override == BrightnessWidgetProtocol.DAY ? "День" : "Ночь") + " · правила на паузе"
+                            status = paused
+                                    ? (override == BrightnessWidgetProtocol.DAY ? "День" : "Ночь")
+                                            + " · правила на паузе"
                                     : "Автоматический режим восстановлен";
                             publishStatus();
                             int completedStart = latestStartId;
@@ -185,8 +192,10 @@ public final class ScreenBrightnessService extends Service {
         if (intent != null && intent.hasExtra(BrightnessWidgetProtocol.MODE)) {
             int mode = intent.getIntExtra(BrightnessWidgetProtocol.MODE, -1);
             if (mode >= 0 && mode <= 2) {
-                preferences.edit().putInt(BrightnessWidgetProtocol.OVERRIDE, mode)
-                        .putBoolean(ScreenBrightnessModeController.RESTORE_PENDING, true).apply();
+                preferences.edit()
+                        .putInt(BrightnessWidgetProtocol.OVERRIDE, mode)
+                        .putBoolean(ScreenBrightnessModeController.RESTORE_PENDING, true)
+                        .apply();
             }
         }
         boolean enabled = preferences.getBoolean(ScreenBrightnessSettings.ENABLED, false);
@@ -198,10 +207,7 @@ public final class ScreenBrightnessService extends Service {
             return START_NOT_STICKY;
         }
         try {
-            rules =
-                    !rulesActive()
-                            ? java.util.Collections.emptyList()
-                            : configuredRules();
+            rules = rulesActive() ? configuredRules() : Collections.emptyList();
         } catch (IllegalArgumentException error) {
             Log.w(TAG, "Invalid saved brightness rules", error);
             active = false;
@@ -227,32 +233,43 @@ public final class ScreenBrightnessService extends Service {
     }
 
     private int nightThreshold() {
-        String encoded = preferences.getString(ScreenBrightnessSettings.RULES, ScreenBrightnessSettings.DEFAULT_RULES);
-        return preferences.getInt(ScreenBrightnessSettings.NIGHT_THRESHOLD, ScreenBrightnessSettings.nightThreshold(encoded));
+        String encoded = preferences.getString(
+                ScreenBrightnessSettings.RULES, ScreenBrightnessSettings.DEFAULT_RULES);
+        return preferences.getInt(
+                ScreenBrightnessSettings.NIGHT_THRESHOLD, ScreenBrightnessSettings.nightThreshold(encoded));
     }
 
     private List<ScreenBrightnessSettings.Rule> configuredRules() {
-        String encoded = preferences.getString(ScreenBrightnessSettings.RULES, ScreenBrightnessSettings.DEFAULT_RULES);
+        String encoded = preferences.getString(
+                ScreenBrightnessSettings.RULES, ScreenBrightnessSettings.DEFAULT_RULES);
         return ScreenBrightnessSettings.levels(encoded);
     }
 
-    private void learnManualBrightness(int level, int percent, int screen) {
-        if (!active || !rulesActive() || !preferences.getBoolean(ScreenBrightnessSettings.ADAPTIVE, true)
-                || level < 0 || level > 7 || percent < 1 || percent > 100
-                || (screen != 1 && screen != 2 && screen != 16)) return;
+    private void learnManualBrightness(int sensorReading, int percent, int screen) {
+        int level = ScreenBrightnessSettings.normalizeSensorLevel(sensorReading);
+        if (!active || !rulesActive()
+                || !preferences.getBoolean(ScreenBrightnessSettings.ADAPTIVE, true)
+                || level < 0 || percent < 1 || percent > 100
+                || (screen != 1 && screen != 2 && screen != 16)) {
+            return;
+        }
         try {
             transport.connect(getApplicationContext());
             if (transport.read(screen) != percent) return;
-            android.os.Bundle arguments = new android.os.Bundle();
+            Bundle arguments = new Bundle();
             arguments.putInt("sensor", level);
             arguments.putInt("percent", percent);
-            android.os.Bundle response = getContentResolver().call(
-                    android.net.Uri.parse("content://ru.big.town.restoremode.restoremodecontentprovider/"),
+            Bundle response = getContentResolver().call(
+                    Uri.parse("content://ru.big.town.restoremode.restoremodecontentprovider/"),
                     ScreenBrightnessSettings.LEARN_METHOD, null, arguments);
             if (response == null || !response.containsKey(ScreenBrightnessSettings.RULES)) return;
             preferences.edit()
-                    .putString(ScreenBrightnessSettings.RULES, response.getString(ScreenBrightnessSettings.RULES))
-                    .putInt(ScreenBrightnessSettings.NIGHT_THRESHOLD, response.getInt(ScreenBrightnessSettings.NIGHT_THRESHOLD))
+                    .putString(
+                            ScreenBrightnessSettings.RULES,
+                            response.getString(ScreenBrightnessSettings.RULES))
+                    .putInt(
+                            ScreenBrightnessSettings.NIGHT_THRESHOLD,
+                            response.getInt(ScreenBrightnessSettings.NIGHT_THRESHOLD))
                     .apply();
             rules = configuredRules();
         } catch (Exception | LinkageError error) {
@@ -280,7 +297,7 @@ public final class ScreenBrightnessService extends Service {
         sendBroadcast(
                 new Intent(ScreenBrightnessSettings.ACTION_STATUS)
                         .setPackage("ru.big.town.restoremode")
-                        .putExtra("sensorLevel", sensor)
+                        .putExtra("sensorLevel", ScreenBrightnessSettings.normalizeSensorLevel(sensor))
                         .putExtra("status", status),
                 PERMISSION);
     }

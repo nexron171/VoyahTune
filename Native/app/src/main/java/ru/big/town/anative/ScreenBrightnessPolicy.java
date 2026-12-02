@@ -18,12 +18,14 @@ final class ScreenBrightnessPolicy {
 
     private Target target = new Target(-1, false);
 
-    Target next(List<ScreenBrightnessSettings.Rule> rules, int sensor, int primary, int nightThreshold) {
-        if (nightThreshold < 0 || nightThreshold > 7) {
+    Target next(
+            List<ScreenBrightnessSettings.Rule> rules, int sensor, int primary, int nightThreshold) {
+        if (nightThreshold < 0 || nightThreshold > ScreenBrightnessSettings.MAX_SENSOR_LEVEL) {
             throw new IllegalArgumentException("Invalid night threshold");
         }
-        ScreenBrightnessSettings.Rule matched = ScreenBrightnessSettings.matchingRule(rules, sensor);
-        boolean night = sensor >= 0 && sensor <= 7 ? sensor <= nightThreshold : target.night;
+        int level = ScreenBrightnessSettings.normalizeSensorLevel(sensor);
+        ScreenBrightnessSettings.Rule matched = ScreenBrightnessSettings.matchingRule(rules, level);
+        boolean night = level >= 0 ? level <= nightThreshold : target.night;
         int percent = target.percent;
         if (percent < 0 && (matched == null || !night)) {
             if (primary >= 1 && primary <= 100) percent = primary;

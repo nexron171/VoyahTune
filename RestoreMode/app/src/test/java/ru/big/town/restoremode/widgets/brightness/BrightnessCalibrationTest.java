@@ -39,7 +39,7 @@ public class BrightnessCalibrationTest {
         BrightnessCalibration.learn(preferences, 3, 63);
         String saved = preferences.getString(ScreenBrightnessSettings.RULES, "");
         assertEquals(63, ScreenBrightnessSettings.matchingRule(ScreenBrightnessSettings.decode(saved), 3).percent);
-        assertEquals(6, ScreenBrightnessSettings.decode(saved).size());
+        assertEquals(9, ScreenBrightnessSettings.decode(saved).size());
     }
 
     @Test
@@ -52,17 +52,29 @@ public class BrightnessCalibrationTest {
         assertTrue(BrightnessCalibration.learn(preferences, 3, 50).isEmpty());
         preferences.edit().putBoolean(ScreenBrightnessSettings.ENABLED, true).commit();
         assertTrue(BrightnessCalibration.learn(preferences, -1, 50).isEmpty());
-        assertTrue(BrightnessCalibration.learn(preferences, 8, 50).isEmpty());
         assertTrue(BrightnessCalibration.learn(preferences, 3, 0).isEmpty());
         assertTrue(BrightnessCalibration.learn(preferences, 3, 101).isEmpty());
         assertEquals(previous, preferences.getString(ScreenBrightnessSettings.RULES, ""));
     }
 
     @Test
+    public void learnsAtLevelTenWhenReadingExceedsTheTable() {
+        preferences.edit().putInt(ScreenBrightnessSettings.NIGHT_THRESHOLD, 8).commit();
+        Bundle learned = BrightnessCalibration.learn(preferences, 12, 95);
+
+        String saved = preferences.getString(ScreenBrightnessSettings.RULES, "");
+        assertEquals(saved, learned.getString(ScreenBrightnessSettings.RULES));
+        assertEquals(8, learned.getInt(ScreenBrightnessSettings.NIGHT_THRESHOLD));
+        java.util.List<ScreenBrightnessSettings.Rule> levels = ScreenBrightnessSettings.levels(saved);
+        assertEquals(95, ScreenBrightnessSettings.matchingRule(levels, 10).percent);
+        assertEquals(90, ScreenBrightnessSettings.matchingRule(levels, 7).percent);
+    }
+
+    @Test
     public void migrationUsesFirstLegacyMatchAndExtractsLegacyNightThreshold() {
         String legacy = "first,ge,2,40\nsecond,ge,5,90\nlast,lt,2,10,night";
         java.util.List<ScreenBrightnessSettings.Rule> levels = ScreenBrightnessSettings.levels(legacy);
-        assertEquals(8, levels.size());
+        assertEquals(11, levels.size());
         assertEquals(40, ScreenBrightnessSettings.matchingRule(levels, 6).percent);
         assertEquals(1, ScreenBrightnessSettings.nightThreshold(legacy));
         assertFalse(levels.get(0).night);
