@@ -6,6 +6,7 @@ import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.ViewParent;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
@@ -16,16 +17,16 @@ import android.widget.TextView;
 
 import androidx.appcompat.widget.AppCompatSeekBar;
 
-import com.google.android.material.dialog.MaterialAlertDialogBuilder;
-
 import ru.big.town.common.ScreenBrightnessSettings;
 import ru.big.town.restoremode.R;
 import ru.big.town.restoremode.integration.config.SplitConfigSync;
 import ru.big.town.restoremode.settings.ui.controls.SettingsToggle;
+import ru.big.town.restoremode.settings.ui.dialogs.SettingsDialogs;
 import ru.big.town.restoremode.settings.ui.layout.SettingsComponents;
 import ru.big.town.restoremode.settings.ui.layout.SettingsPanels;
 import ru.big.town.restoremode.settings.ui.layout.SettingsRow;
 import ru.big.town.restoremode.settings.ui.list.SettingsList;
+import ru.big.town.restoremode.settings.ui.style.SettingsContrast;
 import ru.big.town.restoremode.settings.ui.style.SettingsDesign;
 
 import java.util.ArrayList;
@@ -95,10 +96,17 @@ final class ScreenBrightnessSettingsPage {
         for (int level : SENSOR_LEVELS) {
             levels.add(Integer.toString(level));
         }
-        threshold.setAdapter(new ArrayAdapter<>(
+        threshold.setAdapter(new ArrayAdapter<String>(
                 activity,
                 android.R.layout.simple_spinner_dropdown_item,
-                levels));
+                levels) {
+            @Override
+            public View getDropDownView(int position, View recycled, ViewGroup parent) {
+                View row = super.getDropDownView(position, recycled, parent);
+                SettingsContrast.applyTo(row);
+                return row;
+            }
+        });
         int saved = preferences.getInt(
                 ScreenBrightnessSettings.NIGHT_THRESHOLD,
                 ScreenBrightnessSettings.nightThreshold(encoded()));
@@ -214,7 +222,7 @@ final class ScreenBrightnessSettingsPage {
                 existingLevel < 0 ? 0 : existingLevel);
         RuleSlider percent = new RuleSlider(
                 "Яркость экранов", "От 1 до 100% · шаг 1", "%", PERCENTAGES, initialPercent);
-        new MaterialAlertDialogBuilder(activity, R.style.SettingsDialog)
+        SettingsDialogs.material(activity, R.style.SettingsDialog)
                 .setTitle(existingLevel < 0 ? "Добавить уровень" : "Изменить яркость")
                 .setView(components.card(level, percent))
                 .setNegativeButton("Отмена", null)

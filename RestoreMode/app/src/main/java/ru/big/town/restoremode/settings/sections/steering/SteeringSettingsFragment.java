@@ -10,14 +10,13 @@ import android.widget.LinearLayout;
 import android.widget.RadioGroup;
 import android.widget.TextView;
 
-import com.google.android.material.dialog.MaterialAlertDialogBuilder;
-
 import ru.big.town.common.SteeringMediaSettings;
 import ru.big.town.restoremode.R;
 import ru.big.town.restoremode.integration.config.SplitConfigSync;
 import ru.big.town.restoremode.settings.core.SettingsSection;
 import ru.big.town.restoremode.settings.core.SettingsSectionFragment;
 import ru.big.town.restoremode.settings.ui.dialogs.SettingsActionPicker;
+import ru.big.town.restoremode.settings.ui.dialogs.SettingsDialogs;
 import ru.big.town.restoremode.settings.ui.layout.SettingsComponents;
 import ru.big.town.restoremode.settings.ui.layout.SettingsGrid;
 import ru.big.town.restoremode.settings.ui.layout.SettingsPanels;
@@ -322,7 +321,7 @@ public final class SteeringSettingsFragment extends SettingsSectionFragment {
         String selectedPackage = preferences.getString(
                 SteeringMediaSettings.PLAYER_PACKAGE, SteeringMediaSettings.DISABLED);
 
-        new MaterialAlertDialogBuilder(requireContext(), R.style.SettingsDialog)
+        SettingsDialogs.material(requireContext(), R.style.SettingsDialog)
                 .setTitle(R.string.steering_media_player_title)
                 .setSingleChoiceItems(labels.toArray(new CharSequence[0]), packages.indexOf(selectedPackage),
                         (dialog, selected) -> {

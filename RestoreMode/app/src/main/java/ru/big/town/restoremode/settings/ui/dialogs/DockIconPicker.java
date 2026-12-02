@@ -54,7 +54,7 @@ public final class DockIconPicker {
         }
 
         MaterialAlertDialogBuilder builder =
-                new MaterialAlertDialogBuilder(context, R.style.SettingsDialog);
+                SettingsDialogs.material(context, R.style.SettingsDialog);
         Context dialogContext = builder.getContext();
         ArrayAdapter<String> adapter =
                 new ArrayAdapter<String>(

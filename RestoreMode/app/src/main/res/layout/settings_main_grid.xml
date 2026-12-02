@@ -154,7 +154,7 @@
                 android:layout_width="match_parent"
                 android:layout_marginTop="16dp"
                 android:layout_height="48dp"
-                android:popupBackground="@color/settings_inset"
+                android:popupBackground="?attr/settingsInsetColor"
                 android:background="@drawable/settings_field"
                 android:contentDescription="Режим выравнивания сетки после прокрутки" />
         </LinearLayout>

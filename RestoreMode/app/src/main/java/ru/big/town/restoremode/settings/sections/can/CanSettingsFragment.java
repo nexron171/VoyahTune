@@ -17,6 +17,7 @@ import androidx.lifecycle.ViewModelProvider;
 import ru.big.town.restoremode.R;
 import ru.big.town.restoremode.settings.core.SettingsSection;
 import ru.big.town.restoremode.settings.core.SettingsSectionFragment;
+import ru.big.town.restoremode.settings.ui.style.SettingsContrast;
 import ru.big.town.restoremode.settings.ui.style.SettingsDesign;
 import ru.big.town.restoremode.vehicle.steering.SteeringCanCommandPolicy;
 
@@ -79,16 +80,18 @@ public final class CanSettingsFragment extends SettingsSectionFragment {
             android.text.SpannableString example =
                     new android.text.SpannableString(label + "    ＋\n" + hex);
             int hexStart = example.toString().indexOf('\n') + 1;
-            example.setSpan(
-                    new android.text.style.AbsoluteSizeSpan(12, true),
-                    hexStart,
-                    example.length(),
-                    0);
-            example.setSpan(
-                    new android.text.style.ForegroundColorSpan(0xff8b9fb9),
-                    hexStart,
-                    example.length(),
-                    0);
+            if (!SettingsContrast.isEnabled(commandButton.getContext())) {
+                example.setSpan(
+                        new android.text.style.AbsoluteSizeSpan(12, true),
+                        hexStart,
+                        example.length(),
+                        0);
+                example.setSpan(
+                        new android.text.style.ForegroundColorSpan(0xff8b9fb9),
+                        hexStart,
+                        example.length(),
+                        0);
+            }
             example.setSpan(
                     new android.text.style.TypefaceSpan("monospace"),
                     hexStart,

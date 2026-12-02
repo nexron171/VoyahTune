@@ -11,13 +11,17 @@ import android.graphics.drawable.Drawable;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
+import ru.big.town.restoremode.appearance.ContrastSurface;
+
 /** Rounded active navigation background with the prototype's inset left accent. */
-public final class SettingsNavigationDrawable extends Drawable {
+public final class SettingsNavigationDrawable extends Drawable implements ContrastSurface {
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final float density;
+    private final int fill;
 
-    public SettingsNavigationDrawable(float density) {
+    public SettingsNavigationDrawable(float density, int fill) {
         this.density = density;
+        this.fill = fill;
     }
 
     @Override
@@ -27,11 +31,16 @@ public final class SettingsNavigationDrawable extends Drawable {
         clip.addRoundRect(rect, 16 * density, 16 * density, Path.Direction.CW);
         canvas.save();
         canvas.clipPath(clip);
-        paint.setColor(0xff273b57);
+        paint.setColor(fill);
         canvas.drawRect(rect, paint);
         paint.setColor(0xff80b4ff);
         canvas.drawRect(rect.left, rect.top, rect.left + 3 * density, rect.bottom, paint);
         canvas.restore();
+    }
+
+    @Override
+    public int colorOver(int background) {
+        return fill;
     }
 
     @Override

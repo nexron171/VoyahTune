@@ -7,8 +7,12 @@ import android.graphics.PixelFormat;
 import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
 
+import androidx.core.graphics.ColorUtils;
+
+import ru.big.town.restoremode.appearance.ContrastSurface;
+
 /** Joined RecyclerView rows draw one card without horizontal borders between fragments. */
-public final class SettingsPanelDrawable extends Drawable {
+public final class SettingsPanelDrawable extends Drawable implements ContrastSurface {
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final float density;
     private final int fill, stroke;
@@ -43,6 +47,11 @@ public final class SettingsPanelDrawable extends Drawable {
         paint.setStrokeWidth(density);
         canvas.drawRoundRect(box, radius, radius, paint);
         canvas.restoreToCount(save);
+    }
+
+    @Override
+    public int colorOver(int background) {
+        return ColorUtils.compositeColors(fill, background);
     }
 
     @Override

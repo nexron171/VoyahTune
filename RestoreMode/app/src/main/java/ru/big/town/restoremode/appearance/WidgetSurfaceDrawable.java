@@ -11,7 +11,9 @@ import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
 import android.view.View;
 
-final class WidgetSurfaceDrawable extends Drawable {
+import androidx.core.graphics.ColorUtils;
+
+final class WidgetSurfaceDrawable extends Drawable implements ContrastSurface {
     private final View tile;
     private final View wallpaperView;
     private final AppearanceSettings settings;
@@ -49,10 +51,7 @@ final class WidgetSurfaceDrawable extends Drawable {
 
     @Override
     public void draw(Canvas canvas) {
-        if (settings.transparencyEnabled
-                && settings.blurEnabled
-                && settings.blurAmount > 0
-                && blurredWallpaper != null) {
+        if (showsBlurredWallpaper()) {
             tile.getLocationOnScreen(tilePosition);
             wallpaperView.getLocationOnScreen(wallpaperPosition);
             canvas.save();
@@ -65,7 +64,7 @@ final class WidgetSurfaceDrawable extends Drawable {
             blurredWallpaper.drawInto(canvas, wallpaperView.getWidth(), wallpaperView.getHeight());
             canvas.restore();
         }
-        int surfaceAlpha = settings.surfaceAlpha() * alpha / 255;
+        int surfaceAlpha = surfaceAlpha();
         paint.setStyle(Paint.Style.FILL);
         paint.setColor(settings.backgroundColor);
         paint.setAlpha(surfaceAlpha);
@@ -78,6 +77,33 @@ final class WidgetSurfaceDrawable extends Drawable {
             canvas.drawRoundRect(rectangle, radius, radius, paint);
             paint.setStyle(Paint.Style.FILL);
         }
+    }
+
+    @Override
+    public int colorOver(int background) {
+        int surfaceAlpha = surfaceAlpha();
+        Drawable wallpaper = showsBlurredWallpaper() ? blurredWallpaper : wallpaperView.getBackground();
+        if (surfaceAlpha < 255 && wallpaper instanceof WallpaperDrawable) {
+            tile.getLocationOnScreen(tilePosition);
+            wallpaperView.getLocationOnScreen(wallpaperPosition);
+            float centerX = tilePosition[0] - wallpaperPosition[0] + tile.getWidth() / 2f;
+            float centerY = tilePosition[1] - wallpaperPosition[1] + tile.getHeight() / 2f;
+            background = ((WallpaperDrawable) wallpaper).colorOver(
+                    background, centerX, centerY, wallpaperView.getWidth(), wallpaperView.getHeight());
+        }
+        int fill = ColorUtils.setAlphaComponent(settings.backgroundColor, surfaceAlpha);
+        return ColorUtils.compositeColors(fill, background);
+    }
+
+    private boolean showsBlurredWallpaper() {
+        return settings.transparencyEnabled
+                && settings.blurEnabled
+                && settings.blurAmount > 0
+                && blurredWallpaper != null;
+    }
+
+    private int surfaceAlpha() {
+        return settings.surfaceAlpha() * alpha / 255;
     }
 
     @Override

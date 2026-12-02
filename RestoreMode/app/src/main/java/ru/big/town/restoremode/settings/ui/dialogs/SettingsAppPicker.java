@@ -80,7 +80,7 @@ public final class SettingsAppPicker {
         }
 
         com.google.android.material.dialog.MaterialAlertDialogBuilder dialogBuilder =
-                new com.google.android.material.dialog.MaterialAlertDialogBuilder(
+                SettingsDialogs.material(
                                 context, R.style.SettingsDialog)
                         .setTitle(title)
                         .setNegativeButton("Отмена", null);

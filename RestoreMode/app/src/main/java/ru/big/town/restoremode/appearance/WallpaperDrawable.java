@@ -9,7 +9,9 @@ import android.graphics.PixelFormat;
 import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
 
-final class WallpaperDrawable extends Drawable {
+import androidx.core.graphics.ColorUtils;
+
+final class WallpaperDrawable extends Drawable implements ContrastSurface {
     private Bitmap bitmap;
     private Bitmap previous;
     private float progress = 1f;
@@ -90,6 +92,33 @@ final class WallpaperDrawable extends Drawable {
         canvas.drawBitmap(bitmap, null,
                 new RectF(left, top, left + bitmap.getWidth() * scale, top + bitmap.getHeight() * scale),
                 paint);
+    }
+
+    @Override
+    public int colorOver(int background) {
+        int width = getBounds().width();
+        int height = getBounds().height();
+        return colorOver(background, width / 2f, height / 2f, width, height);
+    }
+
+    int colorOver(int background, float x, float y, int width, int height) {
+        int base = ColorUtils.compositeColors(sample(previous, x, y, width, height), Color.BLACK);
+        int next = sample(bitmap, x, y, width, height);
+        int faded = ColorUtils.setAlphaComponent(next, Math.round(Color.alpha(next) * progress));
+        int wallpaper = ColorUtils.compositeColors(faded, base);
+        return ColorUtils.compositeColors(ColorUtils.setAlphaComponent(wallpaper, alpha), background);
+    }
+
+    private static int sample(Bitmap image, float x, float y, int width, int height) {
+        if (image == null || width <= 0 || height <= 0) {
+            return Color.BLACK;
+        }
+        float scale = Math.max(width / (float) image.getWidth(), height / (float) image.getHeight());
+        int column = (int) ((x - width / 2f) / scale + image.getWidth() / 2f);
+        int row = (int) ((y - height / 2f) / scale + image.getHeight() / 2f);
+        return image.getPixel(
+                Math.max(0, Math.min(column, image.getWidth() - 1)),
+                Math.max(0, Math.min(row, image.getHeight() - 1)));
     }
 
     @Override

@@ -9,6 +9,7 @@ import android.util.AttributeSet;
 import android.view.View;
 
 import ru.big.town.restoremode.R;
+import ru.big.town.restoremode.settings.ui.style.SettingsContrast;
 
 /** Decorative vectors and a live layout diagram. No simulated vehicle or microphone readings. */
 public final class SettingsIllustration extends View
@@ -165,13 +166,15 @@ public final class SettingsIllustration extends View
                         ? "ЙЦУКЕНГШЩЗ"
                         : "QWERTYUIOP";
         float keyWidth = (width - 45) / 10;
+        int keyBackground = 0xff394b63;
+        int keyText = SettingsContrast.textColor(this, 0xfff3f5fa, keyBackground);
 
         for (int keyIndex = 0; keyIndex < 10; keyIndex++) {
             float keyLeft = keyIndex * (keyWidth + 5);
-            drawRoundedRectangle(canvas, keyLeft, 0, keyWidth, height, 6, 0xff394b63);
+            drawRoundedRectangle(canvas, keyLeft, 0, keyWidth, height, 6, keyBackground);
             paint.setTextAlign(Paint.Align.CENTER);
             paint.setTextSize(16);
-            paint.setColor(0xfff3f5fa);
+            paint.setColor(keyText);
             canvas.drawText(
                     letters.substring(keyIndex, keyIndex + 1),
                     keyLeft + keyWidth / 2,
@@ -211,7 +214,8 @@ public final class SettingsIllustration extends View
     }
 
     private void drawSpeedLimitSign(Canvas canvas) {
-        drawCircle(canvas, 178, 35, 20, 0xffd6e0ed);
+        int signBackground = 0xffd6e0ed;
+        drawCircle(canvas, 178, 35, 20, signBackground);
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(4);
         paint.setColor(0xffb87075);
@@ -220,7 +224,7 @@ public final class SettingsIllustration extends View
         paint.setStyle(Paint.Style.FILL);
         paint.setTextSize(17);
         paint.setTextAlign(Paint.Align.CENTER);
-        paint.setColor(0xff263b54);
+        paint.setColor(SettingsContrast.textColor(this, 0xff263b54, signBackground));
         canvas.drawText("60", 178, 41, paint);
     }
 

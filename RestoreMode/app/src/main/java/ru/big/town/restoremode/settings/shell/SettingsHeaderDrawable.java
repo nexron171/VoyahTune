@@ -47,7 +47,9 @@ public final class SettingsHeaderDrawable extends Drawable {
         if (shaderHeight != height) {
             float[] stops = new float[33];
             int[] colors = new int[stops.length];
-            int color = SettingsDesign.color(header, R.color.settings_background) & 0x00ffffff;
+            int color = SettingsDesign.themeColor(
+                            header.getContext(), R.attr.settingsBackgroundColor, R.color.settings_background)
+                    & 0x00ffffff;
             for (int i = 0; i < stops.length; i++) {
                 float progress = (float) i / (stops.length - 1);
                 stops[i] = progress;

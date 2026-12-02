@@ -35,5 +35,5 @@
     <Spinner android:id="@+id/appDpiSpinner"
         android:layout_width="280dp"
         android:layout_height="52dp"
-        android:popupBackground="@color/settings_inset" />
+        android:popupBackground="?attr/settingsInsetColor" />
 </ru.big.town.restoremode.settings.ui.layout.SettingsRow>

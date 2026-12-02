@@ -13,12 +13,11 @@ import android.widget.ProgressBar;
 import android.widget.SeekBar;
 import android.widget.TextView;
 
-import com.google.android.material.dialog.MaterialAlertDialogBuilder;
-
 import org.json.JSONObject;
 
 import ru.big.town.restoremode.R;
 import ru.big.town.restoremode.settings.ui.controls.SettingsToggle;
+import ru.big.town.restoremode.settings.ui.dialogs.SettingsDialogs;
 import ru.big.town.restoremode.settings.ui.layout.SettingsComponents;
 import ru.big.town.restoremode.settings.ui.layout.SettingsFlow;
 import ru.big.town.restoremode.settings.ui.layout.SettingsPanels;
@@ -285,7 +284,7 @@ final class TurnSoundSettingsPage {
                 selected = index;
             }
         }
-        new MaterialAlertDialogBuilder(activity, R.style.SettingsDialog)
+        SettingsDialogs.material(activity, R.style.SettingsDialog)
                 .setTitle("Тип звука поворотников")
                 .setSingleChoiceItems(
                         LABELS,

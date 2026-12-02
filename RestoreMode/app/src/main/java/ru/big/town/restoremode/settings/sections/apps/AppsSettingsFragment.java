@@ -29,6 +29,7 @@ import ru.big.town.restoremode.settings.core.SettingsSectionLayouts;
 import ru.big.town.restoremode.settings.ui.controls.SettingsChoiceGroup;
 import ru.big.town.restoremode.settings.ui.dialogs.DockIconPicker;
 import ru.big.town.restoremode.settings.ui.dialogs.SettingsAppPicker;
+import ru.big.town.restoremode.settings.ui.dialogs.SettingsDialogs;
 import ru.big.town.restoremode.settings.ui.layout.SettingsGrid;
 import ru.big.town.restoremode.settings.ui.layout.SettingsPanels;
 import ru.big.town.restoremode.settings.ui.list.SettingsList;
@@ -144,7 +145,7 @@ public final class AppsSettingsFragment extends SettingsSectionFragment {
     }
 
     private void pickDockLongPress(int slot) {
-        new com.google.android.material.dialog.MaterialAlertDialogBuilder(
+        SettingsDialogs.material(
                         requireContext(), R.style.SettingsDialog)
                 .setTitle("Долгое нажатие · приложение " + slot)
                 .setItems(
@@ -231,7 +232,7 @@ public final class AppsSettingsFragment extends SettingsSectionFragment {
                                 + (preset.rl.isEmpty() ? preset.r : preset.rl));
             }
         }
-        new com.google.android.material.dialog.MaterialAlertDialogBuilder(
+        SettingsDialogs.material(
                         requireContext(), R.style.SettingsDialog)
                 .setTitle("Сплит по долгому нажатию (слот " + slot + ")")
                 .setItems(
@@ -384,7 +385,7 @@ public final class AppsSettingsFragment extends SettingsSectionFragment {
             items[index] = labels.get(packageName);
             checked[index] = selected.contains(packageName);
         }
-        new com.google.android.material.dialog.MaterialAlertDialogBuilder(
+        SettingsDialogs.material(
                         requireContext(), R.style.SettingsDialog)
                 .setTitle("Звук через навигационный канал")
                 .setMultiChoiceItems(

@@ -22,7 +22,6 @@ import android.widget.Toast;
 
 import androidx.appcompat.app.AlertDialog;
 
-import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.snackbar.Snackbar;
 
 import java.util.ArrayList;
@@ -140,7 +139,7 @@ public final class SettingsActionPicker {
         scroll.addView(content, new ScrollView.LayoutParams(MATCH_PARENT, WRAP_CONTENT));
 
         AlertDialog dialog =
-                new MaterialAlertDialogBuilder(context, R.style.SettingsDialog)
+                SettingsDialogs.material(context, R.style.SettingsDialog)
                         .setTitle("Добавить действие")
                         .setView(scroll)
                         .setNegativeButton("Отмена", null)
@@ -234,7 +233,7 @@ public final class SettingsActionPicker {
             onPicked.accept(ClusterAppAction.Placement.MEDIA.actionFor(packageName));
             return;
         }
-        new MaterialAlertDialogBuilder(
+        SettingsDialogs.material(
                         context, R.style.SettingsDialog)
                 .setTitle("Где открыть приложение?")
                 .setItems(
@@ -262,7 +261,7 @@ public final class SettingsActionPicker {
             DialWidgetStore.Entry entry = entries.get(i);
             labels[i] = (entry.name.isEmpty() ? "Без имени" : entry.name) + " — " + entry.number;
         }
-        new MaterialAlertDialogBuilder(
+        SettingsDialogs.material(
                         context, R.style.SettingsDialog)
                 .setTitle("Выбрать номер")
                 .setItems(
@@ -303,7 +302,7 @@ public final class SettingsActionPicker {
                     .show();
             return;
         }
-        new MaterialAlertDialogBuilder(
+        SettingsDialogs.material(
                         context, R.style.SettingsDialog)
                 .setTitle("Открыть сплит")
                 .setItems(
@@ -327,7 +326,7 @@ public final class SettingsActionPicker {
         EditText editor = content.findViewById(R.id.steerCanCommandInput);
         TextView error = content.findViewById(R.id.steerCanCommandError);
         AlertDialog dialog =
-                new MaterialAlertDialogBuilder(
+                SettingsDialogs.material(
                                 context, R.style.SettingsDialog)
                         .setTitle("Своя CAN-команда")
                         .setView(content)

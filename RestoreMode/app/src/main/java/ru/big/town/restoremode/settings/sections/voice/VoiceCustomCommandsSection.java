@@ -26,12 +26,11 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.widget.AppCompatImageButton;
 
 import com.google.android.material.button.MaterialButton;
-import com.google.android.material.dialog.MaterialAlertDialogBuilder;
-
 import ru.big.town.common.CustomVoiceCommandProtocol;
 import ru.big.town.restoremode.R;
 import ru.big.town.restoremode.settings.ui.controls.SettingsToggle;
 import ru.big.town.restoremode.settings.ui.dialogs.SettingsActionPicker;
+import ru.big.town.restoremode.settings.ui.dialogs.SettingsDialogs;
 import ru.big.town.restoremode.settings.ui.layout.SettingsComponents;
 import ru.big.town.restoremode.voice.commands.VoiceCommandCatalog;
 import ru.big.town.restoremode.voice.commands.VoiceCommands;
@@ -145,7 +144,7 @@ final class VoiceCustomCommandsSection {
         ScrollView scroll = new ScrollView(activity);
         scroll.addView(content);
         AlertDialog dialog =
-                new MaterialAlertDialogBuilder(activity, R.style.SettingsDialog)
+                SettingsDialogs.material(activity, R.style.SettingsDialog)
                         .setTitle("Собственная голосовая команда")
                         .setView(scroll)
                         .setPositiveButton("Сохранить", null)

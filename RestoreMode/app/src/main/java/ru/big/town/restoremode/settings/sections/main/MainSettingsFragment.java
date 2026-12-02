@@ -33,6 +33,7 @@ import ru.big.town.restoremode.settings.core.SettingsSection;
 import ru.big.town.restoremode.settings.core.SettingsSectionFragment;
 import ru.big.town.restoremode.settings.core.SettingsSectionLayouts;
 import ru.big.town.restoremode.settings.ui.dialogs.SettingsAppPicker;
+import ru.big.town.restoremode.settings.ui.dialogs.SettingsDialogs;
 import ru.big.town.restoremode.settings.ui.layout.SettingsGrid;
 import ru.big.town.restoremode.settings.ui.layout.SettingsPanels;
 import ru.big.town.restoremode.settings.ui.layout.SettingsWidgetCard;
@@ -330,7 +331,7 @@ public class MainSettingsFragment extends SettingsSectionFragment {
                     for (int index = 0; index < hidden.size(); index++) {
                         labels[index] = hidden.get(index).name;
                     }
-                    new android.app.AlertDialog.Builder(requireContext())
+                    SettingsDialogs.platform(requireContext())
                             .setTitle("Вернуть плитку сценария")
                             .setItems(
                                     labels,
@@ -693,7 +694,7 @@ public class MainSettingsFragment extends SettingsSectionFragment {
                                 checkedId == R.id.linkShortcutWeb ? View.VISIBLE : View.GONE));
         SettingsDesign.styleTree(form);
         android.app.AlertDialog dialog =
-                new android.app.AlertDialog.Builder(requireContext())
+                SettingsDialogs.platform(requireContext())
                         .setTitle(entry == null ? "Добавить ярлык-ссылку" : "Изменить ярлык-ссылку")
                         .setView(form)
                         .setNegativeButton("Отмена", null)

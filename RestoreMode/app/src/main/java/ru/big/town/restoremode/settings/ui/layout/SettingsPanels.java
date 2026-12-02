@@ -18,7 +18,8 @@ public final class SettingsPanels {
         content.setBackground(
                 new SettingsPanelDrawable(
                         content.getResources().getDisplayMetrics().density,
-                        content.getContext().getColor(R.color.settings_surface),
+                        SettingsDesign.themeColor(content.getContext(),
+                                R.attr.settingsCardColor, R.color.settings_surface),
                         content.getContext().getColor(R.color.settings_border),
                         first,
                         last));

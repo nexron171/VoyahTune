@@ -9,11 +9,13 @@ import android.util.AttributeSet;
 import android.view.View;
 
 import ru.big.town.restoremode.R;
+import ru.big.town.restoremode.settings.ui.style.SettingsContrast;
 import ru.big.town.restoremode.widgets.energy.CarAppearance;
 
 /** Explicitly labelled examples, never used as vehicle readings. */
 public final class SettingsWidgetPreview extends View
         implements SharedPreferences.OnSharedPreferenceChangeListener {
+    private static final int PANEL_COLOR = 0xff131b26;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final SharedPreferences prefs;
     private final String kind;
@@ -51,7 +53,7 @@ public final class SettingsWidgetPreview extends View
     private void text(Canvas c, String s, float x, float y, int size, int color) {
         paint.setStyle(Paint.Style.FILL);
         paint.setTextSize(size);
-        paint.setColor(color);
+        paint.setColor(SettingsContrast.textColor(this, color, PANEL_COLOR));
         c.drawText(s, x, y, paint);
     }
 
@@ -61,7 +63,7 @@ public final class SettingsWidgetPreview extends View
         c.save();
         c.scale(getWidth() / 188f, getHeight() / 110f);
         paint.setStyle(Paint.Style.FILL);
-        paint.setColor(0xff131b26);
+        paint.setColor(PANEL_COLOR);
         c.drawRoundRect(0, 0, 188, 110, 14, 14, paint);
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(1);

@@ -23,6 +23,7 @@ import ru.big.town.restoremode.settings.core.SettingsSection;
 import ru.big.town.restoremode.settings.core.SettingsSectionFragment;
 import ru.big.town.restoremode.settings.sections.can.CanCommandsViewModel;
 import ru.big.town.restoremode.settings.state.SettingsApplyViewModel;
+import ru.big.town.restoremode.settings.ui.style.SettingsContrast;
 import ru.big.town.restoremode.trips.location.TripLocationPermission;
 
 /** Settings shell: navigation, insets and shared Apply/Back actions. */
@@ -47,12 +48,15 @@ public class SettingsActivity extends AppCompatActivity implements SettingsHost 
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        preferences = getSharedPreferences("DrivePreferences", MODE_PRIVATE);
+        if (SettingsContrast.isEnabled(preferences)) {
+            setTheme(R.style.Theme_RestoreMode_Settings_HighContrast);
+        }
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
         setContentView(R.layout.activity_advance);
         applyWindowInsets();
-        preferences = getSharedPreferences("DrivePreferences", MODE_PRIVATE);
         commands = new ViewModelProvider(this).get(CanCommandsViewModel.class);
         String initialCommands = getIntent().getStringExtra("customCommand");
         commands.initialize(
@@ -85,6 +89,7 @@ public class SettingsActivity extends AppCompatActivity implements SettingsHost 
                         ? getIntent().getIntExtra(EXTRA_SECTION, 0)
                         : savedInstanceState.getInt(EXTRA_SECTION, 0);
         openSection(SettingsSection.fromIdentifier(initial));
+        SettingsContrast.watch(getWindow().getDecorView());
     }
 
     @Override

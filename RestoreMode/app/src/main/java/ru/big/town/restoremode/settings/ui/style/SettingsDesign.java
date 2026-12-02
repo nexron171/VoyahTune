@@ -1,6 +1,7 @@
 package ru.big.town.restoremode.settings.ui.style;
 
 import android.app.Activity;
+import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.StateListDrawable;
@@ -16,6 +17,8 @@ import android.widget.RadioGroup;
 import android.widget.Spinner;
 import android.widget.Switch;
 import android.widget.TextView;
+
+import androidx.core.graphics.ColorUtils;
 
 import com.google.android.material.button.MaterialButton;
 
@@ -36,6 +39,25 @@ public final class SettingsDesign {
 
     public static int color(View view, int resource) {
         return view.getContext().getColor(resource);
+    }
+
+    public static int themeColor(Context context, int attribute, int fallback) {
+        TypedValue value = new TypedValue();
+        if (context.getTheme().resolveAttribute(attribute, value, true)
+                && value.type >= TypedValue.TYPE_FIRST_COLOR_INT
+                && value.type <= TypedValue.TYPE_LAST_COLOR_INT) {
+            return value.data;
+        }
+        return context.getColor(fallback);
+    }
+
+    public static int shadeSurface(View view, int color) {
+        Context context = view.getContext();
+        TypedValue value = new TypedValue();
+        if (!context.getTheme().resolveAttribute(R.attr.settingsSurfaceDarkening, value, true)) {
+            return color;
+        }
+        return ColorUtils.blendARGB(color, color & 0xff000000, value.getFraction(1, 1));
     }
 
     private static GradientDrawable surface(View view, int fill, int border) {
@@ -95,7 +117,7 @@ public final class SettingsDesign {
                                                         : field ? 0xff4a5c75 : 0xff617fa7;
                 int fg =
                         example ? 0xffbbd1ef : primary ? 0xff102541 : add ? 0xffbad5ff : 0xffd6e7ff;
-                GradientDrawable normal = surface(view, fill, stroke);
+                GradientDrawable normal = surface(view, primary ? fill : shadeSurface(view, fill), stroke);
                 normal.setCornerRadius(
                         dp(
                                 view,
@@ -185,11 +207,15 @@ public final class SettingsDesign {
                         new int[] {android.R.attr.state_checked},
                         surface(
                                 view,
-                                stack && !colored && !steeringTab ? 0xff304965 : accent,
+                                stack && !colored && !steeringTab
+                                        ? shadeSurface(view, 0xff304965)
+                                        : accent,
                                 stack && !colored && !steeringTab ? 0xffa0c4f5 : accent));
                 background.addState(
                         new int[] {},
-                        surface(view, steeringTab ? 0xff26364b : normalFill, normalStroke));
+                        surface(view,
+                                shadeSurface(view, steeringTab ? 0xff26364b : normalFill),
+                                normalStroke));
                 radio.setButtonDrawable(null);
                 radio.setBackgroundTintList(null);
                 radio.setBackground(background);
@@ -279,6 +305,10 @@ public final class SettingsDesign {
                         .getFont(
                                 bold ? R.font.settings_arimo_bold : R.font.settings_arimo_regular));
         text.setIncludeFontPadding(false);
+        applyLineHeight(text);
+    }
+
+    static void applyLineHeight(TextView text) {
         if (!(text instanceof android.widget.EditText)) {
             Float multiplier = (Float) text.getTag(R.id.settings_text_line_multiplier);
             if (multiplier == null) {
@@ -411,16 +441,14 @@ public final class SettingsDesign {
     }
 
     public static void styleNavigationItem(TextView item) {
+        int railColor = themeColor(
+                item.getContext(), R.attr.settingsBackgroundColor, R.color.settings_background);
         StateListDrawable background = new StateListDrawable();
         background.addState(
                 new int[] {android.R.attr.state_selected},
-                new SettingsNavigationDrawable(item.getResources().getDisplayMetrics().density));
-        background.addState(
-                new int[] {},
-                surface(
-                        item,
-                        color(item, R.color.settings_background),
-                        color(item, R.color.settings_background)));
+                new SettingsNavigationDrawable(item.getResources().getDisplayMetrics().density,
+                        shadeSurface(item, 0xff273b57)));
+        background.addState(new int[] {}, surface(item, railColor, railColor));
         item.setBackground(background);
         item.setTextColor(ink(0xff8996a9, 0xffd2e5ff, android.R.attr.state_selected));
         item.setTextSize(TypedValue.COMPLEX_UNIT_SP, 23);

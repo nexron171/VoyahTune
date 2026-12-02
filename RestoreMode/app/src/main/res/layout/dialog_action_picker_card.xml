@@ -18,6 +18,6 @@
     android:textAllCaps="false"
     android:textColor="@color/settings_text"
     android:textSize="@dimen/settings_heading_size"
-    app:backgroundTint="@color/settings_inset"
+    app:backgroundTint="?attr/settingsInsetColor"
     app:cornerRadius="@dimen/settings_control_radius"
     app:strokeColor="@color/settings_border" />

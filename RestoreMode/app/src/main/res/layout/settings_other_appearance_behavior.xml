@@ -20,6 +20,40 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:text="@string/settings_high_contrast_title"
+                android:textColor="@color/settings_text"
+                android:textSize="22sp" />
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="7dp"
+                android:text="@string/settings_high_contrast_description"
+                android:textColor="@color/settings_muted"
+                android:textSize="17sp"
+                android:lineSpacingMultiplier="1.45" />
+        </LinearLayout>
+        <ru.big.town.restoremode.settings.ui.controls.SettingsToggle
+            android:id="@+id/switchSettingsHighContrast"
+            android:layout_width="58dp"
+            android:layout_height="32dp"
+            android:contentDescription="@string/settings_high_contrast_title"
+            android:thumb="@drawable/switch_thumb"
+            android:track="@drawable/switch_track" />
+    </ru.big.town.restoremode.settings.ui.layout.SettingsRow>
+    <ru.big.town.restoremode.settings.ui.layout.SettingsRow
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:paddingVertical="18dp">
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
                 android:text="Уведомления выполненных команд"
                 android:textSize="22sp"
                 android:textColor="#f3f5fa"

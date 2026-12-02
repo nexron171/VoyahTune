@@ -1,10 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <item name="settings_text_line_multiplier" type="id" />
+    <attr name="settingsHighContrast" format="boolean" />
+    <attr name="settingsBackgroundColor" format="color" />
+    <attr name="settingsCardColor" format="color" />
+    <attr name="settingsInsetColor" format="color" />
+    <attr name="settingsFieldColor" format="color" />
+    <attr name="settingsIntroStartColor" format="color" />
+    <attr name="settingsIntroEndColor" format="color" />
+    <attr name="settingsSurfaceDarkening" format="fraction" />
+    <string name="settings_high_contrast_title">Контрастный режим</string>
+    <string name="settings_high_contrast_description">Повысить контраст и увеличить мелкий текст.</string>
     <!-- Settings-only tokens. Native transport and the home screen keep their own contract. -->
     <color name="settings_background">#171C25</color>
     <color name="settings_surface">#222A37</color>
     <color name="settings_inset">#1C2531</color>
+    <color name="settings_field_fill">#2B3748</color>
+    <color name="settings_intro_start">#293A53</color>
+    <color name="settings_intro_end">#202C3C</color>
+    <color name="settings_dark_background">#13171E</color>
+    <color name="settings_dark_surface">#1C222D</color>
+    <color name="settings_dark_inset">#171E28</color>
+    <color name="settings_dark_field">#232D3B</color>
+    <color name="settings_dark_intro_start">#223044</color>
+    <color name="settings_dark_intro_end">#1A2431</color>
     <color name="settings_border">#384457</color>
     <color name="settings_text">#F3F5FA</color>
     <color name="settings_muted">#97A6BC</color>
@@ -71,8 +90,16 @@
     <style name="Theme.RestoreMode.Settings" parent="Theme.Material3.Dark.NoActionBar">
         <item name="android:fontFamily">@font/settings_arimo</item>
         <item name="fontFamily">@font/settings_arimo</item>
-        <item name="android:windowBackground">@color/settings_background</item>
-        <item name="colorSurface">@color/settings_surface</item>
+        <item name="settingsBackgroundColor">@color/settings_dark_background</item>
+        <item name="settingsCardColor">@color/settings_dark_surface</item>
+        <item name="settingsInsetColor">@color/settings_dark_inset</item>
+        <item name="settingsFieldColor">@color/settings_dark_field</item>
+        <item name="settingsIntroStartColor">@color/settings_dark_intro_start</item>
+        <item name="settingsIntroEndColor">@color/settings_dark_intro_end</item>
+        <item name="settingsSurfaceDarkening">18%</item>
+        <item name="android:colorBackground">?attr/settingsBackgroundColor</item>
+        <item name="android:windowBackground">?attr/settingsBackgroundColor</item>
+        <item name="colorSurface">?attr/settingsCardColor</item>
         <item name="colorOnSurface">@color/settings_text</item>
         <item name="colorOnSurfaceVariant">@color/settings_muted</item>
         <item name="colorPrimary">@color/settings_accent</item>
@@ -81,12 +108,15 @@
         <item name="android:textColorPrimary">@color/settings_text</item>
         <item name="android:textColorSecondary">@color/settings_muted</item>
     </style>
+    <style name="Theme.RestoreMode.Settings.HighContrast" parent="Theme.RestoreMode.Settings">
+        <item name="settingsHighContrast">true</item>
+    </style>
     <style name="SettingsDialog" parent="DarkDialog">
         <item name="android:fontFamily">@font/settings_arimo</item>
         <item name="fontFamily">@font/settings_arimo</item>
         <item name="buttonBarPositiveButtonStyle">@style/SettingsDialogButton</item>
         <item name="buttonBarNegativeButtonStyle">@style/SettingsDialogButton</item>
-        <item name="colorSurface">@color/settings_surface</item>
+        <item name="colorSurface">?attr/settingsCardColor</item>
         <item name="colorOnSurface">@color/settings_text</item>
         <item name="colorOnSurfaceVariant">@color/settings_muted</item>
         <item name="colorPrimary">@color/settings_accent</item>
@@ -98,6 +128,6 @@
         <item name="android:textSize">19sp</item>
     </style>
     <style name="SettingsDialogSurface" parent="DarkDialogStyle">
-        <item name="backgroundTint">@color/settings_surface</item>
+        <item name="backgroundTint">?attr/settingsCardColor</item>
     </style>
 </resources>

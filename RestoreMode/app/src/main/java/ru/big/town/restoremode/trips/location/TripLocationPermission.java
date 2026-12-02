@@ -17,6 +17,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import ru.big.town.common.TripProtocol;
 import ru.big.town.restoremode.R;
 import ru.big.town.restoremode.TripLocationService;
+import ru.big.town.restoremode.settings.ui.dialogs.SettingsDialogs;
 
 /** Permission belongs to RestoreMode, the actual GPS reader. Native never bypasses refusal. */
 public final class TripLocationPermission {
@@ -101,7 +102,7 @@ public final class TripLocationPermission {
 
     static void explainBackground(Activity a) {
         CharSequence option = a.getPackageManager().getBackgroundPermissionOptionLabel();
-        new MaterialAlertDialogBuilder(a, R.style.DarkDialog)
+        SettingsDialogs.material(a, R.style.DarkDialog)
                 .setTitle("Геолокация в фоне")
                 .setMessage(
                         "Чтобы маршрут продолжал записываться, пока открыта навигация или другое"

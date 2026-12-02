@@ -4,11 +4,14 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.util.AttributeSet;
+import android.util.TypedValue;
 import android.view.MotionEvent;
 import android.view.View;
 import android.widget.NumberPicker;
 
 import ru.big.town.restoremode.R;
+import ru.big.town.restoremode.settings.ui.dialogs.SettingsDialogs;
+import ru.big.town.restoremode.settings.ui.style.SettingsContrast;
 import ru.big.town.restoremode.settings.ui.style.SettingsDesign;
 
 /**
@@ -16,12 +19,15 @@ import ru.big.town.restoremode.settings.ui.style.SettingsDesign;
  */
 public final class SettingsNumberPicker extends NumberPicker {
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final int fieldColor;
     private OnValueChangeListener listener;
     private float downX, downY;
     private boolean dragging;
 
     public SettingsNumberPicker(Context context, AttributeSet attrs) {
         super(context, attrs);
+        fieldColor = SettingsDesign.themeColor(
+                context, R.attr.settingsFieldColor, R.color.settings_field_fill);
         setWillNotDraw(false);
         setClickable(true);
         setFocusable(true);
@@ -47,7 +53,8 @@ public final class SettingsNumberPicker extends NumberPicker {
 
     @Override
     protected void onDraw(Canvas canvas) {
-        paint.setColor(isEnabled() ? 0xffe6efff : 0xff718198);
+        int color = isEnabled() ? 0xffe6efff : 0xff718198;
+        paint.setColor(SettingsContrast.textColor(this, color, fieldColor));
         paint.setTextSize(22 * getResources().getDisplayMetrics().scaledDensity);
         paint.setTypeface(getResources().getFont(R.font.settings_arimo_regular));
         paint.setTextAlign(Paint.Align.CENTER);
@@ -105,6 +112,14 @@ public final class SettingsNumberPicker extends NumberPicker {
             return false;
         }
         NumberPicker picker = new NumberPicker(getContext());
+        if (SettingsContrast.isEnabled(getContext())) {
+            int background = SettingsDesign.themeColor(
+                    getContext(), R.attr.settingsCardColor, R.color.settings_surface);
+            picker.setTextColor(SettingsContrast.textColor(picker, picker.getTextColor(), background));
+            float minimumSize = TypedValue.applyDimension(
+                    TypedValue.COMPLEX_UNIT_SP, 20, getResources().getDisplayMetrics());
+            picker.setTextSize(Math.max(picker.getTextSize(), minimumSize));
+        }
         picker.setMinValue(getMinValue());
         picker.setMaxValue(getMaxValue());
         picker.setValue(getValue());
@@ -116,7 +131,7 @@ public final class SettingsNumberPicker extends NumberPicker {
                 new android.widget.LinearLayout.LayoutParams(
                         SettingsDesign.dp(this, 140), SettingsDesign.dp(this, 180)));
         androidx.appcompat.app.AlertDialog dialog =
-                new com.google.android.material.dialog.MaterialAlertDialogBuilder(
+                SettingsDialogs.material(
                                 getContext(), R.style.SettingsDialog)
                         .setTitle(getContentDescription())
                         .setView(content)

@@ -23,8 +23,6 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.PickVisualMediaRequest;
 import androidx.activity.result.contract.ActivityResultContracts;
 
-import com.google.android.material.dialog.MaterialAlertDialogBuilder;
-
 import ru.big.town.restoremode.R;
 import ru.big.town.restoremode.appearance.AppearanceSettings;
 import ru.big.town.restoremode.appearance.DashboardAppearance;
@@ -33,6 +31,7 @@ import ru.big.town.restoremode.settings.core.SettingsSection;
 import ru.big.town.restoremode.settings.core.SettingsSectionFragment;
 import ru.big.town.restoremode.settings.core.SettingsSectionLayouts;
 import ru.big.town.restoremode.settings.ui.controls.SettingsToggle;
+import ru.big.town.restoremode.settings.ui.dialogs.SettingsDialogs;
 import ru.big.town.restoremode.settings.ui.layout.SettingsComponents;
 import ru.big.town.restoremode.settings.ui.layout.SettingsFlow;
 import ru.big.town.restoremode.settings.ui.layout.SettingsGrid;
@@ -220,7 +219,7 @@ public final class AppearanceSettingsFragment extends SettingsSectionFragment {
         input.setSelectAllOnFocus(true);
         LinearLayout content = components.column(detail("Введите цвет в формате #RRGGBB"), input);
         content.setPadding(components.dp(24), 0, components.dp(24), 0);
-        androidx.appcompat.app.AlertDialog dialog = new MaterialAlertDialogBuilder(requireContext())
+        androidx.appcompat.app.AlertDialog dialog = SettingsDialogs.material(requireContext(), 0)
                 .setTitle("Цвет фона виджетов")
                 .setView(content)
                 .setNegativeButton("Отмена", null)

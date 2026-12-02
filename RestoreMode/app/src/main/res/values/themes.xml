@@ -7,6 +7,11 @@
 
     <style name="Theme.RestoreMode" parent="Base.Theme.RestoreMode">
         <item name="android:windowBackground">@android:color/black</item>
+        <item name="settingsCardColor">@color/settings_surface</item>
+        <item name="settingsInsetColor">@color/settings_inset</item>
+        <item name="settingsFieldColor">@color/settings_field_fill</item>
+        <item name="settingsIntroStartColor">@color/settings_intro_start</item>
+        <item name="settingsIntroEndColor">@color/settings_intro_end</item>
     </style>
 
     <!-- Тёмный диалог подтверждения с крупными кнопками -->

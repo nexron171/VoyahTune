@@ -35,6 +35,8 @@ import ru.big.town.restoremode.settings.core.SettingsSection;
 import ru.big.town.restoremode.settings.core.SettingsSectionFragment;
 import ru.big.town.restoremode.settings.ui.controls.SettingsControls;
 import ru.big.town.restoremode.settings.ui.dialogs.SettingsAppPicker;
+import ru.big.town.restoremode.settings.ui.dialogs.SettingsDialogs;
+import ru.big.town.restoremode.settings.ui.style.SettingsContrast;
 import ru.big.town.restoremode.settings.ui.style.SettingsDesign;
 import ru.big.town.restoremode.trips.location.TripLocationPermission;
 
@@ -354,6 +356,19 @@ public final class OtherSettingsFragment extends SettingsSectionFragment {
                 });
     }
 
+    private void bindContrastMode() {
+        Switch toggle = settingView(R.id.switchSettingsHighContrast);
+        if (toggle == null) {
+            return;
+        }
+        toggle.setChecked(SettingsContrast.isEnabled(preferences));
+        toggle.setOnCheckedChangeListener(
+                (button, enabled) -> {
+                    SettingsContrast.setEnabled(preferences, enabled);
+                    requireActivity().recreate();
+                });
+    }
+
     private void bindTheme() {
         if (settingView(R.id.themeOverrideGroup) == null) {
             return;
@@ -481,7 +496,7 @@ public final class OtherSettingsFragment extends SettingsSectionFragment {
     }
 
     private void onButtonCloseAll(View v) {
-        new com.google.android.material.dialog.MaterialAlertDialogBuilder(
+        SettingsDialogs.material(
                         requireContext(), R.style.SettingsDialog)
                 .setTitle("Закрыть приложения")
                 .setMessage(
@@ -555,7 +570,7 @@ public final class OtherSettingsFragment extends SettingsSectionFragment {
     }
 
     private void onButtonRebootSystem(View v) {
-        new com.google.android.material.dialog.MaterialAlertDialogBuilder(
+        SettingsDialogs.material(
                         requireContext(), R.style.SettingsDialog)
                 .setTitle("Перезагрузка системы")
                 .setMessage(
@@ -783,6 +798,7 @@ public final class OtherSettingsFragment extends SettingsSectionFragment {
                 R.id.switchDockAllAppsShortVoyahTune,
                 "dockAllAppsShortVoyahTune");
         bindTheme();
+        bindContrastMode();
         bindLocationPermission();
         bindFloatingBackPosition();
         if (settingView(R.id.textEngPassword) != null) {

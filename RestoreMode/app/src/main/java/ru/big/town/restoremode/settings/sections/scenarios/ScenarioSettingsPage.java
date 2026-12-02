@@ -33,6 +33,7 @@ import ru.big.town.restoremode.integration.GlobalVars;
 import ru.big.town.restoremode.scenarios.ScenarioStore;
 import ru.big.town.restoremode.settings.core.SettingsSection;
 import ru.big.town.restoremode.settings.ui.controls.SettingsToggle;
+import ru.big.town.restoremode.settings.ui.dialogs.SettingsDialogs;
 import ru.big.town.restoremode.settings.ui.layout.SettingsComponents;
 import ru.big.town.restoremode.settings.ui.layout.SettingsFlow;
 import ru.big.town.restoremode.settings.ui.layout.SettingsGrid;
@@ -213,7 +214,7 @@ public final class ScenarioSettingsPage {
         row.setBackground(
                 new SettingsPanelDrawable(
                         activity.getResources().getDisplayMetrics().density,
-                        0xff222a37,
+                        SettingsDesign.themeColor(activity, R.attr.settingsCardColor, R.color.settings_surface),
                         0xff394658,
                         false,
                         last));
@@ -344,7 +345,7 @@ public final class ScenarioSettingsPage {
             card.setBackground(
                     new SettingsPanelDrawable(
                             activity.getResources().getDisplayMetrics().density,
-                            0xff222a37,
+                            SettingsDesign.themeColor(activity, R.attr.settingsCardColor, R.color.settings_surface),
                             0xff394658,
                             true,
                             false));
@@ -810,7 +811,7 @@ public final class ScenarioSettingsPage {
         row.addView(from);
         row.addView(text("ДО", 24, 0xfff3f5fa));
         row.addView(to);
-        new com.google.android.material.dialog.MaterialAlertDialogBuilder(
+        SettingsDialogs.material(
                         activity, R.style.SettingsDialog)
                 .setTitle("Интервал времени")
                 .setView(row)
@@ -845,7 +846,7 @@ public final class ScenarioSettingsPage {
             "Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота", "Воскресенье"
         };
         boolean[] checked = new boolean[labels.length];
-        new com.google.android.material.dialog.MaterialAlertDialogBuilder(
+        SettingsDialogs.material(
                         activity, R.style.SettingsDialog)
                 .setTitle("Дни недели")
                 .setMultiChoiceItems(
@@ -1091,7 +1092,7 @@ public final class ScenarioSettingsPage {
         content.setPadding(padding, padding / 2, padding, padding / 2);
 
         com.google.android.material.dialog.MaterialAlertDialogBuilder builder =
-                new com.google.android.material.dialog.MaterialAlertDialogBuilder(
+                SettingsDialogs.material(
                                 activity, R.style.SettingsDialog)
                         .setTitle(node.label)
                         .setView(scroll(content))
@@ -1151,7 +1152,7 @@ public final class ScenarioSettingsPage {
         wrapper.addView(text("сек.", 24, 0xfff3f5fa));
 
         androidx.appcompat.app.AlertDialog dialog =
-                new com.google.android.material.dialog.MaterialAlertDialogBuilder(
+                SettingsDialogs.material(
                                 activity, R.style.SettingsDialog)
                         .setTitle("Пауза")
                         .setView(wrapper)
@@ -1198,7 +1199,7 @@ public final class ScenarioSettingsPage {
         SettingsDesign.styleTree(row);
 
         androidx.appcompat.app.AlertDialog dialog =
-                new com.google.android.material.dialog.MaterialAlertDialogBuilder(
+                SettingsDialogs.material(
                                 activity, R.style.SettingsDialog)
                         .setTitle("Длительность паузы")
                         .setView(row)
@@ -1344,7 +1345,7 @@ public final class ScenarioSettingsPage {
     }
 
     private void pickOne(String title, String[] labels, java.util.function.IntConsumer onPicked) {
-        new com.google.android.material.dialog.MaterialAlertDialogBuilder(
+        SettingsDialogs.material(
                         activity, R.style.SettingsDialog)
                 .setTitle(title)
                 .setItems(labels, (dialog, which) -> onPicked.accept(which))
@@ -1368,7 +1369,7 @@ public final class ScenarioSettingsPage {
         wrapper.setGravity(Gravity.CENTER);
         wrapper.setPadding(dp(24), dp(8), dp(24), dp(8));
         wrapper.addView(picker);
-        new com.google.android.material.dialog.MaterialAlertDialogBuilder(
+        SettingsDialogs.material(
                         activity, R.style.SettingsDialog)
                 .setTitle(title)
                 .setView(wrapper)

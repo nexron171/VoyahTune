@@ -54,7 +54,9 @@ public final class SettingsWidgetCard extends LinearLayout
         }
         GradientDrawable bg = new GradientDrawable();
         bg.setCornerRadius(SettingsDesign.dp(this, 22));
-        bg.setColor(on ? 0xff222a37 : 0xff1c2430);
+        bg.setColor(on
+                ? SettingsDesign.themeColor(getContext(), R.attr.settingsCardColor, R.color.settings_surface)
+                : SettingsDesign.shadeSurface(this, 0xff1c2430));
         bg.setStroke(SettingsDesign.dp(this, 1), on ? 0xff384457 : 0xff2d3746);
         setBackground(bg);
         View preview = findViewWithTag("settings.widget-preview");

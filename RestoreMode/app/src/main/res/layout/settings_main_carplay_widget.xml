@@ -62,7 +62,7 @@
             android:orientation="vertical"
             android:paddingHorizontal="24dp"
             android:paddingVertical="22dp"
-            android:background="@color/settings_inset">
+            android:background="?attr/settingsInsetColor">
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"

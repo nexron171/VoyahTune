@@ -18,6 +18,7 @@ import ru.big.town.restoremode.apps.ApplicationStartupStore.Entry;
 import ru.big.town.restoremode.apps.split.SplitStore;
 import ru.big.town.restoremode.settings.ui.controls.SettingsChoiceGroup;
 import ru.big.town.restoremode.settings.ui.dialogs.SettingsAppPicker;
+import ru.big.town.restoremode.settings.ui.dialogs.SettingsDialogs;
 import ru.big.town.restoremode.settings.ui.list.SettingsList;
 import ru.big.town.restoremode.settings.ui.style.SettingsDesign;
 
@@ -141,7 +142,7 @@ final class ApplicationStartupEditor {
     }
 
     private void edit(int position) {
-        new MaterialAlertDialogBuilder(context, R.style.SettingsDialog)
+        SettingsDialogs.material(context, R.style.SettingsDialog)
                 .setTitle("Элемент " + (position + 1))
                 .setItems(
                         screen == Screen.PASSENGER
@@ -184,7 +185,7 @@ final class ApplicationStartupEditor {
     private void pickDelay() {
         String[] labels = new String[ApplicationStartupSettings.MAX_DELAY_SECONDS + 1];
         for (int seconds = 0; seconds < labels.length; seconds++) labels[seconds] = seconds + " с";
-        new MaterialAlertDialogBuilder(context, R.style.SettingsDialog)
+        SettingsDialogs.material(context, R.style.SettingsDialog)
                 .setTitle("Пауза между запусками")
                 .setSingleChoiceItems(
                         labels,
@@ -217,7 +218,7 @@ final class ApplicationStartupEditor {
             }
         }
         MaterialAlertDialogBuilder dialog =
-                new MaterialAlertDialogBuilder(context, R.style.SettingsDialog)
+                SettingsDialogs.material(context, R.style.SettingsDialog)
                         .setTitle("Сплит для автозапуска")
                         .setNegativeButton("Отмена", null);
         if (presets.isEmpty())

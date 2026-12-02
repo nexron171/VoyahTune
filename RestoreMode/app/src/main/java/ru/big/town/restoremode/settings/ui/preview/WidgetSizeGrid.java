@@ -1,6 +1,5 @@
 package ru.big.town.restoremode.settings.ui.preview;
 
-import android.app.AlertDialog;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.res.TypedArray;
@@ -16,6 +15,7 @@ import android.widget.TextView;
 
 import ru.big.town.restoremode.R;
 import ru.big.town.restoremode.dashboard.tiles.TileSizeStore;
+import ru.big.town.restoremode.settings.ui.dialogs.SettingsDialogs;
 import ru.big.town.restoremode.settings.ui.style.SettingsDesign;
 
 import java.util.ArrayList;
@@ -159,7 +159,7 @@ public final class WidgetSizeGrid extends LinearLayout
                 }
             }
         }
-        new AlertDialog.Builder(getContext())
+        SettingsDialogs.platform(getContext())
                 .setTitle(R.string.widget_size_choices)
                 .setSingleChoiceItems(
                         labels.toArray(new String[0]),

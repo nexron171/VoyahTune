@@ -104,7 +104,8 @@ public final class SettingsModeSummary extends LinearLayout
 
         GradientDrawable background = new GradientDrawable();
         background.setCornerRadius(dp(16));
-        background.setColor(ColorUtils.blendARGB(0xff172434, accentColor, 0.12f));
+        background.setColor(SettingsDesign.shadeSurface(
+                this, ColorUtils.blendARGB(0xff172434, accentColor, 0.12f)));
         background.setStroke(dp(1), ColorUtils.blendARGB(0xff344258, accentColor, 0.48f));
         setBackground(background);
     }
