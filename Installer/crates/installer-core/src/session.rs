@@ -40,8 +40,11 @@ pub fn plan_with_adb(adb: &Adb, payload: &Payload, action: Action, dns: Dns) -> 
     }
     payload.verify()?;
     adb.require_single()?;
-    for args in [&["root"][..], &["wait-for-device"][..], &["root"][..]] {
-        let _ = adb.run(args, None, Duration::from_secs(20));
+    if action == Action::Remove {
+        // Removal inspects protected recovery files before offering restore options.
+        for args in [&["root"][..], &["wait-for-device"][..], &["root"][..]] {
+            let _ = adb.run(args, None, Duration::from_secs(20));
+        }
     }
     let mut plan = plans::plan(
         inventory::diagnose(adb, payload, action),

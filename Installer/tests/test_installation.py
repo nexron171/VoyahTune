@@ -25,6 +25,17 @@ class InstallationTests(unittest.TestCase):
         self.assertEqual(result.returncode == 0, success, result.stdout[-3500:])
         return fixture
 
+    def test_installation_plan_keeps_the_current_adb_session(self):
+        fixture = self.fixture()
+        plan = fixture.plan("install")
+
+        self.assertEqual(plan["inventory"]["serial"], "CAR-001")
+        self.assertEqual(plan["inventory"]["sdk"], 30)
+        self.assertFalse(fixture.read_state()["root"])
+        commands = [call["args"][0] for call in fixture.calls()]
+        self.assertNotIn("wait-for-device", commands)
+        self.assertNotIn("reboot", commands)
+
     def test_clean_install_registers_then_checks_before_final_reboot(self):
         fixture = self.apply("install")
         calls = fixture.calls()

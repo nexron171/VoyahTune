@@ -84,7 +84,7 @@ public final class InstallerWizardTest {
             }
             return fixtureAdb(port, token, request, input);
         };
-        try (var transport = new AndroidAdbTransport(application, (message, afterReboot) -> { })) {
+        try (var transport = new AndroidAdbTransport(application, message -> { })) {
             NativeInstaller installer = new NativeInstaller(application, transport, event -> { });
             var zip = new File(application.getCacheDir(), "installer-test.zip");
             JSONObject payload = (JSONObject) installer.call("import", object("path", zip.getAbsolutePath()));
@@ -251,7 +251,7 @@ public final class InstallerWizardTest {
         };
 
         var zip = new File(application.getCacheDir(), "installer-test.zip");
-        var unusedTransport = new AndroidAdbTransport(application, (message, afterReboot) -> { });
+        var unusedTransport = new AndroidAdbTransport(application, message -> { });
         try (unusedTransport) {
             assertTrue("Copy a verified VoyahTune ZIP to cache/installer-test.zip before the emulator test", zip.isFile());
             NativeInstaller installer = new NativeInstaller(application, unusedTransport, event -> { });

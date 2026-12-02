@@ -133,14 +133,18 @@ public final class InstallerActivity extends Activity {
                 return;
             }
             boolean granted = intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false);
+            UsbDevice device = intent.getParcelableExtra(UsbManager.EXTRA_DEVICE);
             clearPermission();
-            if (granted && waitingForUsb) {
-                resumeConnection();
-            } else if (granted && page == Page.USB) {
-                diagnose();
-            } else {
+            if (!granted) {
                 message = "Доступ к USB не выдан. Подключите ГУ и повторите проверку.";
                 render();
+            } else if (device == null || !usbManager.hasPermission(device)) {
+                message = "USB-подключение изменилось. Подключите исходное ГУ и повторите проверку.";
+                render();
+            } else if (waitingForUsb) {
+                resumeConnection();
+            } else if (page == Page.USB) {
+                loadDevicePlan(device);
             }
         }
     };
@@ -186,7 +190,6 @@ public final class InstallerActivity extends Activity {
     private boolean operationActive;
     private boolean stoppingOperation;
     private boolean waitingForUsb;
-    private boolean waitingForReboot;
     private boolean canUploadLog;
     private boolean operationCompleted;
     private volatile int generation;
@@ -362,7 +365,6 @@ public final class InstallerActivity extends Activity {
         message = description;
         archiveProgress = showArchiveProgress ? new ArchiveProgress(description, -1) : null;
         failureCode = null;
-        adb.begin();
         render();
         if (archiveProgressBar != null) {
             View status = (View) archiveProgressBar.getParent();
@@ -374,6 +376,7 @@ public final class InstallerActivity extends Activity {
             String error = null;
             String code = null;
             try {
+                adb.begin();
                 if (generation == started && !stopped) {
                     workerGeneration = started;
                     result = operation.perform();
@@ -399,7 +402,6 @@ public final class InstallerActivity extends Activity {
                 busy = false;
                 operationActive = false;
                 waitingForUsb = false;
-                waitingForReboot = false;
                 archiveProgress = null;
                 message = failure == null ? "" : failure;
                 failureCode = resultCode;
@@ -612,7 +614,18 @@ public final class InstallerActivity extends Activity {
             return;
         }
 
-        String serial = device.getSerialNumber();
+        loadDevicePlan(device);
+    }
+
+    private void loadDevicePlan(UsbDevice device) {
+        String serial;
+        try {
+            serial = device.getSerialNumber();
+        } catch (SecurityException unavailable) {
+            message = "Доступ к USB потерян. Проверьте подключение ГУ.";
+            render();
+            return;
+        }
         if (serial == null || serial.isEmpty()) {
             message = "ГУ не сообщило USB-серийный номер.";
             render();
@@ -629,13 +642,17 @@ public final class InstallerActivity extends Activity {
                 });
     }
 
-    private void onConnectionLost(String details, boolean afterReboot) {
+    private void onConnectionLost(String details) {
         int started = workerGeneration;
         runOnUiThread(() -> {
             if (started == generation && !stopped && !isDestroyed()) {
                 waitingForUsb = true;
-                waitingForReboot = afterReboot;
                 message = details;
+                var devices = adb.devices();
+                if (devices.size() == 1 && !usbManager.hasPermission(devices.get(0))) {
+                    requestPermission(devices.get(0));
+                    return;
+                }
                 render();
             }
         });
@@ -658,7 +675,6 @@ public final class InstallerActivity extends Activity {
 
     private void resumeConnection() {
         waitingForUsb = false;
-        waitingForReboot = false;
         message = "Восстанавливаем соединение…";
         render();
         adb.retry();
@@ -798,7 +814,6 @@ public final class InstallerActivity extends Activity {
         adb.stop();
         clearPermission();
         waitingForUsb = false;
-        waitingForReboot = false;
     }
 
     private void resetToRelease() {
@@ -1163,9 +1178,14 @@ public final class InstallerActivity extends Activity {
         }
         add(detailsColumn, sectionTitle("USB"));
         var usbStatus = panel();
-        boolean found = adb.devices().size() == 1;
-        add(usbStatus, text(found ? "Обнаружено одно устройство." : "Подключите одно ГУ.", 16,
-                found ? ACCENT : SECONDARY, true));
+        var devices = adb.devices();
+        boolean hasAccess = devices.size() == 1 && usbManager.hasPermission(devices.get(0));
+        String status = switch (devices.size()) {
+            case 0 -> "Подключите ГУ по USB.";
+            case 1 -> hasAccess ? "Доступ к USB-устройству разрешён." : "Устройство обнаружено. Требуется доступ к USB.";
+            default -> "Обнаружено несколько USB-устройств. Оставьте подключённым только ГУ.";
+        };
+        add(usbStatus, text(status, 16, hasAccess ? ACCENT : SECONDARY, true));
         add(detailsColumn, usbStatus);
     }
 
@@ -1479,8 +1499,7 @@ public final class InstallerActivity extends Activity {
             add(target, liveMessage);
         }
         if (waitingForUsb) {
-            add(target, button(waitingForReboot ? "ГУ загрузилось — продолжить" : "Повторить шаг",
-                    pendingPermission == null, ButtonStyle.PRIMARY, this::retryUsbStep));
+            add(target, button("Повторить шаг", pendingPermission == null, ButtonStyle.PRIMARY, this::retryUsbStep));
         }
     }
 

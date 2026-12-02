@@ -32,12 +32,15 @@ import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
-import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 
 final class AndroidAdbTransport implements AutoCloseable {
+    private static final long INITIAL_CONNECTION_WAIT_MILLIS = TimeUnit.SECONDS.toMillis(10);
+    private static final long MAX_DEVICE_WAIT_MILLIS = TimeUnit.MINUTES.toMillis(3);
+
     private final Context context;
     private final UsbManager manager;
-    private final BiConsumer<String, Boolean> reconnect;
+    private final Consumer<String> reconnect;
     private final Object retryLock = new Object();
     private final ScheduledExecutorService deadlines = Executors.newSingleThreadScheduledExecutor();
     private Kadb connection;
@@ -46,7 +49,7 @@ final class AndroidAdbTransport implements AutoCloseable {
     private boolean unconfirmed;
     private boolean retryRequested;
 
-    AndroidAdbTransport(Context context, BiConsumer<String, Boolean> reconnect) {
+    AndroidAdbTransport(Context context, Consumer<String> reconnect) {
         this.context = context.getApplicationContext();
         this.reconnect = reconnect;
         manager = context.getSystemService(UsbManager.class);
@@ -75,14 +78,10 @@ final class AndroidAdbTransport implements AutoCloseable {
     }
 
     private void awaitRetry(String message) throws IOException {
-        awaitRetry(message, false);
-    }
-
-    private void awaitRetry(String message, boolean afterReboot) throws IOException {
         synchronized (retryLock) {
             checkCancelled();
             retryRequested = false;
-            reconnect.accept(message, afterReboot);
+            reconnect.accept(message);
             try {
                 while (!retryRequested && !cancelled) {
                     retryLock.wait();
@@ -119,8 +118,8 @@ final class AndroidAdbTransport implements AutoCloseable {
         }
     }
 
-    private static final class UsbUnavailable extends IOException {
-        UsbUnavailable(String message) {
+    private static final class UsbActionRequired extends IOException {
+        UsbActionRequired(String message) {
             super(message);
         }
     }
@@ -134,16 +133,18 @@ final class AndroidAdbTransport implements AutoCloseable {
     private UsbDevice requireDevice(String serial) throws IOException {
         checkCancelled();
         List<UsbDevice> detected = devices();
-        if (detected.size() != 1) {
-            throw new UsbUnavailable(detected.isEmpty() ? "Автомобиль не найден. Проверьте USB."
-                    : "Оставьте подключённым только головное устройство.");
+        if (detected.isEmpty()) {
+            throw new IOException("Автомобиль не найден. Проверьте USB.");
+        }
+        if (detected.size() > 1) {
+            throw new UsbActionRequired("Оставьте подключённым только головное устройство.");
         }
         UsbDevice device = detected.get(0);
         if (!manager.hasPermission(device)) {
-            throw new UsbUnavailable("Подтвердите доступ к USB на телефоне.");
+            throw new UsbActionRequired("Подтвердите доступ к USB на телефоне.");
         }
         if (!serial.isEmpty() && !serial.equals(serialOf(device))) {
-            throw new UsbUnavailable("Подключён другой автомобиль.");
+            throw new UsbActionRequired("Подключён другой автомобиль.");
         }
         return device;
     }
@@ -155,18 +156,27 @@ final class AndroidAdbTransport implements AutoCloseable {
         return adb;
     }
 
-    private Kadb waitForAdb(String serial) throws IOException {
+    private Kadb waitForAdb(String serial, long automaticWaitMillis) throws IOException {
+        long started = SystemClock.elapsedRealtime();
         while (true) {
+            checkCancelled();
             try {
                 return connect(serial);
             } catch (AdbAuthException authorization) {
                 disconnect();
                 awaitRetry("Разрешите отладку по USB на экране ГУ и повторите шаг.");
+            } catch (UsbActionRequired action) {
+                disconnect();
+                awaitRetry(action.getMessage());
             } catch (IOException missing) {
                 disconnect();
-                awaitRetry(missing instanceof UsbUnavailable ? missing.getMessage()
-                        : "ADB недоступен. Проверьте подключение и повторите шаг.");
+                if (SystemClock.elapsedRealtime() - started < automaticWaitMillis) {
+                    SystemClock.sleep(200);
+                    continue;
+                }
+                awaitRetry("ГУ недоступно по ADB. Проверьте USB-подключение и повторите шаг.");
             }
+            started = SystemClock.elapsedRealtime();
         }
     }
 
@@ -223,25 +233,13 @@ final class AndroidAdbTransport implements AutoCloseable {
             return output(0, output.toString(), "");
         }
         if (command.equals("wait-for-device")) {
-            long start = SystemClock.elapsedRealtime();
-            while (SystemClock.elapsedRealtime() - start < Math.min(timeout, 10000)) {
-                checkCancelled();
-                try {
-                    connect(serial);
-                    return output(0, "", "");
-                } catch (IOException error) {
-                    SystemClock.sleep(200);
-                }
-            }
-            disconnect();
-            awaitRetry("Автомобиль перезагружается. Дождитесь загрузки и восстановите USB-подключение.", true);
-            waitForAdb(serial);
+            waitForAdb(serial, Math.min(timeout, MAX_DEVICE_WAIT_MILLIS));
             return output(0, "", "");
         }
 
         boolean repeatable = request.optBoolean("retrySafe") || command.equals("root") || command.equals("pull");
         while (true) {
-            Kadb adb = waitForAdb(serial);
+            Kadb adb = waitForAdb(serial, Math.min(timeout, INITIAL_CONNECTION_WAIT_MILLIS));
             var deadline = timeout == Long.MAX_VALUE ? null : deadlines.schedule(adb::resetConnection, timeout, TimeUnit.MILLISECONDS);
             try {
                 return runConnected(adb, request, input);
