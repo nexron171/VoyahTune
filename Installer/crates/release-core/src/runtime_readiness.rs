@@ -15,7 +15,7 @@ const STABILITY_WINDOW: Duration = Duration::from_secs(10);
 struct RunningProcesses {
     native: u32,
     restore: u32,
-    updater: Option<u32>,
+    updater: u32,
 }
 
 #[derive(Deserialize)]
@@ -39,16 +39,12 @@ impl RunningProcesses {
             .next_back()
             .and_then(|line| line.parse().ok())
             .unwrap_or(0);
-        let updater = lines.clone()
+        let updater = lines
+            .clone()
             .find_map(|line| line.strip_prefix("updaterHealth="))
-            .map(|report| {
-                serde_json::from_str::<UpdaterHealth>(report)
-                    .ok()
-                    .filter(|health| health.ok && health.pid > 0)
-                    .map(|health| health.pid)
-                    .ok_or_else(|| pending("Ожидаем ответа root-службы OTA"))
-            })
-            .transpose()?;
+            .and_then(|report| serde_json::from_str::<UpdaterHealth>(report).ok())
+            .filter(|health| health.ok && health.pid > 0)
+            .ok_or_else(|| pending("Ожидаем ответа root-службы OTA"))?;
         let health = lines.find_map(|line| {
             line.trim()
                 .strip_prefix("Result: Bundle[{")?
@@ -71,7 +67,11 @@ impl RunningProcesses {
         if restore == 0 || field("settingsReady") != Some("true") || field("error").is_some() {
             return Err(pending("Ожидаем ответа RestoreMode"));
         }
-        Ok(Self { native, restore, updater })
+        Ok(Self {
+            native,
+            restore,
+            updater: updater.pid,
+        })
     }
 }
 
@@ -103,7 +103,7 @@ pub fn wait_for_startup(
 ) -> Result<()> {
     let mut window = ProcessWindow::default();
     let mut last_message = String::new();
-    let mut last = pending("Ожидаем запуска Native и RestoreMode");
+    let mut last = pending("Ожидаем запуска Native, RestoreMode и службы OTA");
     while let Some(remaining) = deadline.checked_duration_since(Instant::now()) {
         // Both transports use whole seconds for command timeouts.
         if remaining.as_secs() == 0 {
@@ -117,11 +117,7 @@ pub fn wait_for_startup(
                 if now <= deadline && window.observe(processes, now) {
                     return Ok(());
                 }
-                last = pending(if processes.updater.is_some() {
-                    "Наблюдаем 10 секунд за Native, RestoreMode и службой OTA"
-                } else {
-                    "Наблюдаем 10 секунд за процессами Native и RestoreMode"
-                });
+                last = pending("Наблюдаем 10 секунд за Native, RestoreMode и службой OTA");
             }
             Err(error) if error.code == "CANCELLED" => return Err(error),
             Err(error) => {

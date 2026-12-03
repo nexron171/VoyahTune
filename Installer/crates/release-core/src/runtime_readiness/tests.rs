@@ -1,7 +1,12 @@
 use super::*;
 
 fn sample(native: u32, restore: u32) -> String {
-    format!("Result: Bundle[{{pid={native}, serviceReady=true, settingsReady=true}}]\n{native}\n{restore}")
+    format!(
+        r#"updaterHealth={{"ok":true,"pid":20}}
+Result: Bundle[{{pid={native}, serviceReady=true, settingsReady=true}}]
+{native}
+{restore}"#
+    )
 }
 
 #[test]
@@ -12,7 +17,7 @@ fn readiness_requires_a_live_native_service_and_responsive_restoremode() {
         RunningProcesses {
             native: 10,
             restore: 11,
-            updater: None,
+            updater: 20,
         }
     );
     for invalid in [
@@ -29,13 +34,21 @@ fn readiness_requires_a_live_native_service_and_responsive_restoremode() {
 }
 
 #[test]
-fn usb_requires_a_responsive_updater_and_resets_the_window_if_it_restarts() {
-    let usb_sample = |updater| format!("updaterHealth={updater}\n{}", sample(10, 11));
-    for invalid in ["", "{}", r#"{"pid":20,"ok":false}"#, r#"{"pid":0,"ok":true}"#] {
-        assert!(RunningProcesses::parse(&usb_sample(invalid)).is_err());
+fn missing_or_restarted_ota_service_prevents_confirmation() {
+    let valid = sample(10, 11);
+    let (_, applications) = valid.split_once('\n').unwrap();
+    assert!(RunningProcesses::parse(applications).is_err());
+    let with_updater = |status| format!("updaterHealth={status}\n{applications}");
+    for invalid in [
+        "",
+        "{}",
+        r#"{"pid":20,"ok":false}"#,
+        r#"{"pid":0,"ok":true}"#,
+    ] {
+        assert!(RunningProcesses::parse(&with_updater(invalid)).is_err());
     }
-    let first = RunningProcesses::parse(&usb_sample(r#"{"pid":20,"ok":true}"#)).unwrap();
-    let restarted = RunningProcesses::parse(&usb_sample(r#"{"pid":21,"ok":true}"#)).unwrap();
+    let first = RunningProcesses::parse(&with_updater(r#"{"pid":20,"ok":true}"#)).unwrap();
+    let restarted = RunningProcesses::parse(&with_updater(r#"{"pid":21,"ok":true}"#)).unwrap();
     let mut window = ProcessWindow::default();
     let start = Instant::now();
     assert!(!window.observe(first, start));
@@ -80,8 +93,13 @@ fn timeout_and_cancellation_never_confirm_readiness() {
 fn android_probe_starts_native_only_when_needed_and_observes_both_applications() {
     use std::process::Command;
 
+    let probe = PROCESS_PROBE.replace("/data/local/bin/voyahtune-updater", "updater");
     let command = format!(
         r#"
+updater() {{
+    [ "$1" = --health ] || exit 1
+    printf '%s\n' '{{"ok":true,"pid":20}}'
+}}
 content() {{
     [ "$*" = "call --uri content://ru.big.town.anative.ota --method health" ] || exit 1
     printf '%s\n' "Result: Bundle[{{serviceReady=$SERVICE, settingsReady=true, pid=10}}]"
@@ -94,7 +112,7 @@ pidof() {{
     esac
 }}
 am() {{ echo "requested Native start"; }}
-{PROCESS_PROBE}
+{probe}
 "#
     );
     let run = |service: &str, request_start: bool| {
