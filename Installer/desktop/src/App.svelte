@@ -67,7 +67,6 @@
     message: string;
     deadlineUnixMs: number;
   } | null>(null);
-  let registrationStatus = $state("");
   let restoreCunba = $state(false);
   let cunbaRestored = $state(false);
   let cunbaConfirmed = $state(false);
@@ -257,13 +256,10 @@
       : "",
   );
   function acceptEvent(event: Event) {
-    if (event.type === "runtime-registration-reboot")
-      registrationStatus = event.message;
     if (
       ["readiness-progress", "readiness-pending"].includes(event.type) &&
       Number.isFinite(event.data.deadlineUnixMs)
     ) {
-      registrationStatus = "";
       readinessStatus = {
         message: event.message,
         deadlineUnixMs: event.data.deadlineUnixMs,
@@ -792,7 +788,6 @@
     }
     verificationPending = verificationOnly;
     readinessStatus = null;
-    registrationStatus = "";
     busy = true;
     error = null;
     canbusNotice = "";
@@ -800,7 +795,7 @@
     stopMessage = "";
     events = [];
     completed = verificationOnly
-      ? plan.steps.filter((step) => step.id !== "verify" && step.id !== "reboot").map((step) => step.id)
+      ? plan.steps.filter((step) => step.id !== "verify").map((step) => step.id)
       : [];
     current = undefined;
     reportPath = "";
@@ -1416,8 +1411,8 @@
           </div>
           {#if current === "verify" && readinessStatus}
             <ReadinessStatus {...readinessStatus} />
-          {:else if current === "verify" && registrationStatus}
-            <p class="info-note" role="status">{registrationStatus}</p>
+          {:else if action === "install" && current === "reboot"}
+            <p class="info-note" role="status">Ожидаем загрузки Android на ГУ.</p>
           {/if}
           {#if current === "cunba-restore"}<p class="info-note">
               {cunbaProgress}
@@ -1502,7 +1497,7 @@
                     ? cunbaRestored
                       ? "VoyahTune удалён. Файлы и настройки Cunba восстановлены, загрузка Android проверена."
                       : "Команды удаления выполнены. Автомобиль перезагружается."
-                    : "Запуск Native проверен после перезагрузки автомобиля."
+                    : "После перезагрузки ГУ подтверждён запуск Native, RestoreMode и службы OTA."
                   : ["cancelled", "paused"].includes(outcome)
                     ? stopMessage
                     : error?.code === "READINESS_UNCONFIRMED"

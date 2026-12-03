@@ -123,9 +123,9 @@ impl Engine {
             }) {
                 self.warning(&error);
             }
-        } else if result.is_err() && self.runtime_maintenance.as_ref().is_none_or(|maintenance| {
-            !maintenance.trace().contains(&RuntimeStep::Check)
-        }) {
+        } else if result.is_err()
+            && !self.runtime_maintenance.as_ref().is_some_and(RuntimeMaintenance::usb_reboot_requested)
+        {
             self.ignore("if [ -x /data/local/bin/voyahtune-updater ]; then setprop ctl.start voyahtune_updater; fi\n");
         }
         // Restart the loader only before the accepted final reboot.
@@ -232,7 +232,7 @@ impl Engine {
     }
 
     fn raw(&self, args: &[&str]) -> Result<crate::adb::Output> {
-        let timeout = if self.adb.step.as_deref() == Some("verify") {
+        let timeout = if matches!(self.adb.step.as_deref(), Some("reboot" | "verify")) {
             Duration::from_secs(if args == ["wait-for-device"] { 180 } else { 30 })
         } else {
             Duration::MAX
@@ -240,7 +240,7 @@ impl Engine {
         self.adb.run(args, None, timeout)
     }
     fn shell(&self, script: &str) -> Result<String> {
-        if self.adb.step.as_deref() == Some("verify") {
+        if matches!(self.adb.step.as_deref(), Some("reboot" | "verify")) {
             self.adb.shell(script, Duration::from_secs(30))
         } else {
             self.adb.shell(script, Duration::MAX)

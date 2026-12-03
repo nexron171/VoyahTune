@@ -41,8 +41,8 @@ const installationStages: StageDefinition[] = [
   },
   {
     id: "verification",
-    title: "Проверка и перезапуск",
-    stepIds: ["verify", "reboot"],
+    title: "Перезагрузка и проверка запуска",
+    stepIds: ["reboot", "verify"],
   },
 ];
 

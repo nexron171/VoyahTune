@@ -104,17 +104,15 @@ impl RuntimeMaintenance {
                 Operation::Install | Operation::UsbInstall => Step::Copy,
             }),
             Step::Copy => Some(Step::Cleanup),
-            Step::Cleanup if self.operation == Operation::UsbInstall => Some(Step::Check),
             Step::Cleanup | Step::Remove => Some(Step::Reboot),
             Step::Reboot => {
                 self.reboot_required = false;
-                if self.operation == Operation::Install {
+                if self.operation != Operation::Remove {
                     Some(Step::Check)
                 } else {
                     None
                 }
             }
-            Step::Check if self.operation == Operation::UsbInstall => Some(Step::Reboot),
             Step::Check => None,
             _ => unreachable!(),
         };
@@ -125,9 +123,13 @@ impl RuntimeMaintenance {
         &self.trace
     }
 
+    pub fn usb_reboot_requested(&self) -> bool {
+        self.operation == Operation::UsbInstall && self.trace.contains(&Step::Reboot)
+    }
+
     pub fn reboot_required(&self) -> bool {
-        self.reboot_required
-            && !(self.operation == Operation::UsbInstall && self.trace.contains(&Step::Check))
+        // A USB disconnect can hide the acknowledgement of a reboot already in progress.
+        self.reboot_required && !self.usb_reboot_requested()
     }
 
     fn fail(&mut self) {

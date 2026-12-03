@@ -114,7 +114,8 @@ def main():
                     )  # old registration rejects the changed system key
                 elif not s["packages"].get(package, "").startswith("/data/app/"):
                     s["packages"][package] = path
-                    package_data(package)
+                    if not s.get("missingNativeDeOnBoot"):
+                        package_data(package)
             elif not s.get("retainNativeRegistration"):
                 s["packages"].pop(package, None)
                 s.pop("nativeOldHash", None)

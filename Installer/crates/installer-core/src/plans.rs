@@ -219,8 +219,8 @@ fn operation_steps(action: Action, options: InstallOptions, restore_turn_sound: 
         }
         steps.extend([
             ("navigation-fonts", "Шрифты навигации приборки"),
+            ("reboot", "Перезагрузка ГУ и ожидание Android"),
             ("verify", "Проверка Native, RestoreMode и службы OTA"),
-            ("reboot", "Финальная перезагрузка ГУ"),
         ]);
     }
     steps
