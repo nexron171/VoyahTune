@@ -92,9 +92,11 @@ macos-universal.tar.gz, windows-x64.exe, windows-x86.exe, windows-arm64.exe и b
 
 Образы собираются из `Installer/build-env/Dockerfile`. Контейнеры должны сохранять
 кэши между запусками; используйте `sleep infinity`, без `--rm`. Windows-контейнеру
-нужны cargo-xwin и target x86_64-pc-windows-msvc. На Apple Silicon включите Rosetta
+нужны cargo-xwin и Rust targets для Windows x64, x86 и ARM64. На Apple Silicon включите Rosetta
 в Colima (VZ) и подготовьте закреплённый linuxdeploy, описанный ниже. Скрипт не
 создаёт отсутствующие контейнеры и не пересобирает их образы автоматически.
+Ошибки подключения к Docker записываются в `docker.log`, ошибки чтения контейнеров —
+в `<контейнер>-inspect.log`.
 
 ## Android Installer
 
@@ -103,18 +105,18 @@ macos-universal.tar.gz, windows-x64.exe, windows-x86.exe, windows-arm64.exe и b
 `versionCode` растёт вместе с `major.minor.patch`. Пакет релиза — `ru.voyahtune.installer`,
 пакет debug — `ru.voyahtune.installer.debug`.
 
-На хосте macOS или Linux установите JDK 25+, Android SDK API 37.0, build-tools 36.0.0,
+На хосте macOS или Linux установите JDK 25, Android SDK API 37.0, build-tools 36.0.0,
 NDK 28.2.13676358 и обе Android-цели Rust. Для debug используется `arm64-v8a`,
 для release — `arm64-v8a` и `x86_64`. Минимум на устройстве — Android 8 (API 26).
 
 ```sh
 sdkmanager "platforms;android-37.0" "build-tools;36.0.0" "ndk;28.2.13676358"
 rustup target add --toolchain 1.98.1 aarch64-linux-android x86_64-linux-android
-(cd Installer/android && JAVA_HOME="$VOYAH_ANDROID_JAVA_HOME" ./gradlew testDebugUnitTest assembleDebug)
+(cd Installer/android && ./gradlew testDebugUnitTest assembleDebug)
 ```
 
-Для самостоятельной сборки подписанного APK задайте `ANDROID_HOME` и
-`VOYAH_ANDROID_JAVA_HOME` и выполните из корня:
+Для самостоятельной сборки подписанного APK укажите SDK в `ANDROID_HOME`,
+JDK 25 в `JAVA_HOME` и выполните из корня:
 
 ```sh
 INSTALLER_VERSION=$(python3 -c 'import json; print(json.load(open("versions.json"))["installer"])')
@@ -171,15 +173,20 @@ docker buildx version
 
 ```sh
 export COLIMA_HOME="$PWD/Releases/cache/colima"
-mkdir -p "$COLIMA_HOME"
+mkdir -p "$COLIMA_HOME" Releases/build/hosts/windows Releases/build/hosts/linux-amd64
 
 # Apple Silicon:
-colima start v --vm-type vz --vz-rosetta --cpu 6 --memory 8 --disk 100 \
-  --mount "$PWD:w"
+colima start v --vm-type vz --vz-rosetta --cpus 6 --memory 8 --disk 100 \
+  --mount "$PWD/Releases/build/hosts:w" --activate=false
 
 # Intel: вместо предыдущей команды, без Rosetta:
-# colima start v --vm-type vz --cpu 6 --memory 8 --disk 100 --mount "$PWD:w"
+# colima start v --vm-type vz --cpus 6 --memory 8 --disk 100 \
+#   --mount "$PWD/Releases/build/hosts:w" --activate=false
 ```
+
+Создайте `$COLIMA_HOME` до первого вызова Colima. Если каталог отсутствует,
+Colima 0.10.3 использует `~/.colima`, а сборщик ищет сокет в checkout.
+Флаг `--activate=false` сохраняет выбранный Docker context.
 
 Все Docker-команды ниже явно используют сокет этого профиля. Функцию `vti_docker`
 задайте в том же терминале; она не меняет глобальный Docker context:
@@ -190,13 +197,12 @@ vti_docker() {
 }
 vti_docker info
 vti_docker buildx version
-mkdir -p Releases/build/hosts/windows Releases/build/hosts/linux-amd64
 ```
 
 ### 2. Подготовить Windows builder
 
 Образ собирается для архитектуры самой VM: ARM64 на Apple Silicon либо x64
-на Intel. Cargo-xwin создаёт Windows x64 результат в обоих случаях.
+на Intel. Cargo-xwin собирает установщики для Windows x64, x86 и ARM64 в обоих случаях.
 
 ```sh
 vti_docker buildx build --pull --load -t voyahtune-builder:host Installer/build-env
@@ -204,8 +210,9 @@ vti_docker run -d --name vti-windows \
   -v "$PWD/Releases/build/hosts/windows:/work" \
   voyahtune-builder:host sleep infinity
 vti_docker exec vti-windows cargo install --locked cargo-xwin
+toolchain=$(python3 -c 'import tomllib; print(tomllib.load(open("Installer/rust-toolchain.toml", "rb"))["toolchain"]["channel"])')
 vti_docker exec vti-windows rustup target add \
-  --toolchain 1.98.1 x86_64-pc-windows-msvc
+  --toolchain "$toolchain" x86_64-pc-windows-msvc i686-pc-windows-msvc aarch64-pc-windows-msvc
 ```
 
 ### 3. Подготовить Linux x64 builder
@@ -250,7 +257,7 @@ colima stop v
 
 Нужны Xcode Command Line Tools (`xcode-select --install`), Node.js 22 LTS/npm,
 Python 3.12+, Git и Rust/rustup. Для полной release-команды дополнительно нужны
-JDK 21 и Android SDK из инструкции выпуска. Для сборки только desktop с готовым
+JDK 25 и Android SDK из инструкции выпуска. Для сборки только desktop с готовым
 payload Android SDK/Java не требуются.
 
 ```sh
@@ -397,15 +404,16 @@ python3 Installer/scripts/package-linux.py \
 ```sh
 mkdir -p Releases/cache
 curl -fL -H 'Accept: application/octet-stream' \
-  https://api.github.com/repos/linuxdeploy/linuxdeploy/releases/assets/699514588 \
+  https://api.github.com/repos/linuxdeploy/linuxdeploy/releases/assets/817816807 \
   -o Releases/cache/linuxdeploy-x86_64-new.AppImage.download
 shasum -a 256 Releases/cache/linuxdeploy-x86_64-new.AppImage.download
 ```
 
-Ожидаемый SHA-256: `df908b19f1ed1cdafa79508d415aa12d6c56ce4d56d4149aa8c09286718706e5`.
+Ожидаемый SHA-256 `36afdc02a991409fc418c110ecc23b1d0e89b792b437551d64a165c585efb0a1`.
 Только после совпадения переименуйте файл в
 `Releases/cache/linuxdeploy-x86_64-new.AppImage`. Скрипт повторно проверит сумму.
-Версия: commit07333c6, build 373 (2026-11-01); SquashFS offset944632 относится именно к этому файлу.
+Сборка 375 от 1 декабря 2026 года сделана из коммита `07333c6`. Для этого файла
+смещение SquashFS равно `944632`.
 Проверены распаковка и сборка минимального AppDir в Linux x64 под Rosetta.
 Артефакты continuous могут пересоздаваться даже для того же коммита.
 Если asset удалён, используйте проверенную копию прежнего кэша или отдельно

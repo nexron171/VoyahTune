@@ -117,7 +117,7 @@ flowchart LR
 
 Текущая конфигурация: AGP **9.3.0**, Gradle **9.5.0**, compileSdk **37**; приложение
 сохраняет minSdk **30**, targetSdk **35**. Библиотеки имеют minSdk 24 (upstream 0.2.21); targetSdk 37
-в shared не означает смены targetSdk APK. Проверенное окружение — JDK 21, NDK
+в shared не означает смены targetSdk APK. Сборка использует JDK 25, NDK
 **28.2.13676358** для DiPlay и **27.0.12077973** для голосовой части RestoreMode.
 Release ABI приложения — arm64-v8a, debug включает arm64-v8a и x86_64; shared также
 умеет armeabi-v7a, но итоговый набор определяется приложением. Версия APK — VoyahTune

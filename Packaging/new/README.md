@@ -55,7 +55,7 @@ OEM-группы, условия подключения A2DP, display 1 и ме�
 
 ## Сборка и проверки
 
-Нужны Python 3.12+, Go 1.23+, JDK 21, host C++20 compiler, Rust из
+Нужны Python 3.12+, Go 1.23+, JDK 25, host C++20 compiler, Rust из
 `Installer/rust-toolchain.toml`, Android SDK/NDK/CMake из
 `native/dependencies.lock.json` и закреплённый Gson из локального Gradle cache.
 `ANDROID_SDK_ROOT` и `JAVA_HOME` переопределяют пути среды.

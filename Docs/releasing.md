@@ -107,7 +107,7 @@ Android и desktop используют `versions.json.installer`. Сведен�
 - Python 3.12+, host C++20 compiler и Rust из `Installer/rust-toolchain.toml` для контрактов runtime;
 - Node.js 22 с npm для desktop GUI;
 - Go 1.23+ для единого загрузчика `Packaging/new/`;
-- JDK 21;
+- JDK 25 для всех Android-проектов и runtime;
 - Android SDK с Command-line Tools. Gradle отдельно не нужен: проекты используют
   свои `gradlew`.
 
@@ -121,24 +121,24 @@ xcode-select --install
 Затем задайте пути и установите пакеты SDK; пример для стандартного пути macOS:
 
 ```sh
-export JAVA_HOME=$(/usr/libexec/java_home -v 21)
+export JAVA_HOME=$(/usr/libexec/java_home -F -v 25)
 export ANDROID_HOME="$HOME/Library/Android/sdk"
 export PATH="$JAVA_HOME/bin:$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
 
-sdkmanager "platforms;android-35" "platforms;android-36" "build-tools;35.0.0" \
-  "ndk;27.0.12077973" "cmake;3.22.1" "platform-tools"
+sdkmanager "platforms;android-35" "platforms;android-36" "platforms;android-37.0" \
+  "build-tools;35.0.0" "build-tools;36.0.0" "ndk;27.0.12077973" "ndk;28.2.13676358" \
+  "cmake;3.22.1" "platform-tools"
 sdkmanager --licenses
 ```
 
-Android API 36 нужен приложению RunYN; Native/RestoreMode используют API 35.
+RunYN компилируется с API 36, Native и Updater с API 35, RestoreMode и Android Installer с API 37.
 Если SDK расположен иначе, укажите свой путь. В Linux задайте путь установленного
-JDK 21 в `JAVA_HOME` и SDK в `ANDROID_HOME`; `/usr/libexec/java_home` — только macOS.
+JDK 25 в `JAVA_HOME` и SDK в `ANDROID_HOME`; `/usr/libexec/java_home` доступен на macOS.
 Сохраните переменные в конфигурации shell для следующих запусков терминала.
+Gradle Wrapper запускает daemon на JDK 25 по настройкам проекта.
 
-Для Android Installer дополнительно нужны JDK 25+, SDK API 37.0, build-tools 36.0.0,
-NDK 28.2.13676358 и Rust-цели `aarch64-linux-android`, `x86_64-linux-android`.
-Укажите путь к этому JDK в `VOYAH_ANDROID_JAVA_HOME`. Остальные Android-проекты
-продолжают использовать `JAVA_HOME` с JDK 21. [Сборка Android Installer](../Installer/BUILDING.md#android-installer).
+Для Android Installer установите Rust-цели `aarch64-linux-android` и
+`x86_64-linux-android`. [Сборка Android Installer](../Installer/BUILDING.md#android-installer).
 
 Вместо `ANDROID_HOME` Gradle может читать `sdk.dir=/абсолютный/путь/к/sdk` из
 `local.properties` — по одному в каждом из четырёх проектов: `Native`, `RestoreMode`,
@@ -242,7 +242,7 @@ SDK (`/opt/android-sdk`) хосту неизвестен и наоборот, п
 это состояние до и после запуска контейнера, а не разделяет каталоги сборки: нативная часть
 пересобирается при каждом контейнерном запуске, остальное остаётся инкрементным.
 
-Образ содержит закреплённые версии из раздела 2.2: Ubuntu 24.04, JDK 21, Python 3.12,
+Образ содержит закреплённые версии из раздела 2.2: Ubuntu 24.04, JDK 25, Python 3.12,
 Go 1.27, Node.js 22, Rust 1.98.1 с Android-targets, Android SDK с API 35/36/37.0,
 build-tools 35.0.0/36.0.0, NDK 27.0.12077973 и 28.2.13676358, CMake 3.22.1. Тег образа
 вычисляется из хеша Dockerfile, поэтому изменённый файл собирается заново автоматически;
@@ -274,8 +274,8 @@ Gradle-проектов с NDK в образе и останавливается
 каталог попадает в контейнер вместе с остальными файлами, `DIPLAY_AUTH_ASSETS_DIR`
 в контейнер не передаётся.
 
-В контейнере можно добавить `--android` вместо `--payload`. Для этой платформы образ
-содержит JDK 25 и монтирует настройки SDK для `Installer/android`. macOS, Windows
+В контейнере можно добавить `--android` вместо `--payload`. Контейнер передаёт
+`Installer/android` тот же JDK 25 и настройки SDK. macOS, Windows
 и Linux-установщики собирает macOS-оркестратор из раздела 2.4.
 
 ### 2.6. Что переносить на другой компьютер

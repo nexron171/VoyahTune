@@ -55,6 +55,7 @@ intentionally collide with real OEM software.
 - an AOSP Android 11/API 30 emulator (a rooted image is only needed for the
   injector being tested, not for these stubs);
 - Android SDK platform `android-30`;
+- JDK 25 for the Gradle daemon;
 - the repository's checked-in `Native/gradlew` wrapper and an already cached
   Android Gradle Plugin 8.12.0.
 

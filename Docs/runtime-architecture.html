@@ -1258,7 +1258,7 @@
       "place": "Файл runtime → память target",
       "summary": "Java-код компилируется в один DEX, который bootstrap загружает в целевой процесс.",
       "facts": [
-        "JDK 21 компилирует --release 11; D8 собирает DEX с min-api 30.",
+        "JDK 25 компилирует --release 11; D8 собирает DEX с min-api 30.",
         "Это загрузка DEX в Android ART через JNI; HookBridge связывается через RegisterNatives."
       ],
       "sources": [
@@ -1623,7 +1623,7 @@
       "place": "Только компьютер разработчика",
       "summary": "Версии Android-инструментов заданы в dependencies.lock.json, Go — в go.mod.",
       "facts": [
-        "JDK 21 → Java release 11; compile API 35; runtime/min API 30.",
+        "JDK 25 → Java release 11; compile API 35; runtime/min API 30.",
         "NDK 27.0.12077973; CMake 3.22.1; Build Tools 35.0.0.",
         "Go 1.23; Android helper через CGO. Gson нужен только host-тестам."
       ],
