@@ -20,6 +20,15 @@ public class CabinTemperatureTest {
     }
 
     @Test
+    public void formatsCabinWidgetReadingsInWholeDegrees() {
+        assertEquals("22", CabinTemperatureProtocol.format(22));
+        assertEquals("22", CabinTemperatureProtocol.format(21.5));
+        assertEquals("21", CabinTemperatureProtocol.format(21));
+        assertEquals("0", CabinTemperatureProtocol.format(-0.5));
+        assertEquals("—", CabinTemperatureProtocol.format(Double.NaN));
+    }
+
+    @Test
     public void retainsLastKnownValueWithoutExpiryAndIgnoresInvalidSamples() {
         CabinTemperatureReading reading = new CabinTemperatureReading();
         assertTrue(Double.isNaN(reading.value()));

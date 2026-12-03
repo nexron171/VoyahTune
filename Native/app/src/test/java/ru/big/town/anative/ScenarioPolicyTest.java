@@ -8,6 +8,7 @@ import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
 
+import ru.big.town.common.CabinTemperatureProtocol;
 import ru.big.town.common.ScenarioProtocol;
 
 import java.util.ArrayList;
@@ -120,9 +121,9 @@ public class ScenarioPolicyTest {
     }
 
     private static ScenarioPolicy.Snapshot temperatureSnapshot(double cabinTemperature) {
-        return new ScenarioPolicy.Snapshot(
-                0, new TemperatureSnapshot(TemperatureSnapshot.roundCabinTemperature(cabinTemperature), null),
-                0, null, 0, 1, -1);
+        TemperatureSnapshot temperatures =
+                new TemperatureSnapshot(CabinTemperatureProtocol.wholeDegrees(cabinTemperature), null);
+        return new ScenarioPolicy.Snapshot(0, temperatures, 0, null, 0, 1, -1);
     }
 
     @Test

@@ -47,7 +47,7 @@ final class CabinTemperatureController {
         preferences = this.context.getSharedPreferences("NativePrefs", Context.MODE_PRIVATE);
         reading.accept(preferences.getInt(SAVED_RAW, -1), 0, SystemClock.elapsedRealtime());
         temperatureSignal = new TemperatureSignal(
-                handler, TemperatureSnapshot.roundCabinTemperature(reading.value()));
+                handler, CabinTemperatureProtocol.wholeDegrees(reading.value()));
         IntentFilter filter = new IntentFilter(CabinTemperatureProtocol.UPDATE);
         if (Build.VERSION.SDK_INT >= 33) {
             this.context.registerReceiver(
@@ -91,7 +91,7 @@ final class CabinTemperatureController {
             boolean initialReplay = fromCache && !hasOemObservation;
             hasOemObservation = true;
             temperatureSignal.accept(
-                    TemperatureSnapshot.roundCabinTemperature(reading.value()), initialReplay);
+                    CabinTemperatureProtocol.wholeDegrees(reading.value()), initialReplay);
         }
         publish();
     }

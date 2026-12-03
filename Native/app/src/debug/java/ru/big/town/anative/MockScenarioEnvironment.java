@@ -4,6 +4,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 
+import ru.big.town.common.CabinTemperatureProtocol;
 import ru.big.town.common.ScenarioProtocol;
 
 import java.util.Collections;
@@ -140,7 +141,7 @@ final class MockScenarioEnvironment implements ScenarioEnvironment {
         if (data.containsKey("cabinTemperature")) {
             double value = data.getDouble("cabinTemperature", Double.NaN);
             if (Double.isFinite(value)) {
-                cabinTemperature.accept(TemperatureSnapshot.roundCabinTemperature(value), false);
+                cabinTemperature.accept(CabinTemperatureProtocol.wholeDegrees(value), false);
             }
         }
         minutes = data.getInt("minutes", minutes);

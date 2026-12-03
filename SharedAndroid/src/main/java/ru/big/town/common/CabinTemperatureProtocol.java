@@ -20,10 +20,12 @@ public final class CabinTemperatureProtocol {
         return raw >= 0 && raw < 255 ? raw * 0.5 - 40 : Double.NaN;
     }
 
-    public static String format(double value) {
-        if (!Double.isFinite(value)) return "—";
-        return value == Math.rint(value)
-                ? String.format(java.util.Locale.ROOT, "%.0f", value)
-                : String.format(java.util.Locale.ROOT, "%.1f", value).replace('.', ',');
+    public static Integer wholeDegrees(double temperatureCelsius) {
+        return Double.isFinite(temperatureCelsius) ? (int) Math.round(temperatureCelsius) : null;
+    }
+
+    public static String format(double temperatureCelsius) {
+        Integer degrees = wholeDegrees(temperatureCelsius);
+        return degrees == null ? "—" : degrees.toString();
     }
 }

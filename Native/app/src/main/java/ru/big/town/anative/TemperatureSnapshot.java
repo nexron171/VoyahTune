@@ -12,10 +12,6 @@ final class TemperatureSnapshot {
         this.ambientTemperatureCelsius = ambientTemperatureCelsius;
     }
 
-    static Integer roundCabinTemperature(double temperature) {
-        return Double.isFinite(temperature) ? (int) Math.round(temperature) : null;
-    }
-
     static Integer normalizeAmbientTemperature(int temperature) {
         return temperature == CanBusEventHub.AIR_TEMPERATURE_INVALID
                 || temperature == Integer.MIN_VALUE ? null : temperature;

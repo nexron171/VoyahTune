@@ -14,6 +14,8 @@ import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.annotation.Config;
 
+import ru.big.town.common.CabinTemperatureProtocol;
+
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -55,12 +57,11 @@ public class ScenarioTemperatureEngineTest {
                 signal.subscribe(handler, (value, replay) -> observed.add(value));
         try {
             shadowOf(Looper.getMainLooper()).idle();
-            signal.accept(TemperatureSnapshot.roundCabinTemperature(19.5), false);
-            signal.accept(TemperatureSnapshot.roundCabinTemperature(20), false);
-            signal.accept(TemperatureSnapshot.roundCabinTemperature(20.5), false);
-            signal.accept(TemperatureSnapshot.roundCabinTemperature(-0.5), false);
+            for (double temperature : new double[] {22, 21.5, 22, 21.5, 21, 21.5, -0.5}) {
+                signal.accept(CabinTemperatureProtocol.wholeDegrees(temperature), false);
+            }
             shadowOf(Looper.getMainLooper()).idle();
-            assertEquals(Arrays.asList(null, 20, 21, 0), observed);
+            assertEquals(Arrays.asList(null, 22, 21, 22, 0), observed);
         } finally {
             subscription.close();
         }
