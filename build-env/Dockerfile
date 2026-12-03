@@ -23,19 +23,18 @@ ENV DEBIAN_FRONTEND=noninteractive \
     LANG=C.UTF-8 \
     LC_ALL=C.UTF-8 \
     HOME=/home/builder \
-    JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 \
-    VOYAH_ANDROID_JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 \
+    JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 \
     ANDROID_SDK_ROOT=/opt/android-sdk \
     ANDROID_HOME=/opt/android-sdk \
     ANDROID_NDK_HOME=/opt/android-sdk/ndk/27.0.12077973 \
     RUSTUP_HOME=/opt/rustup \
     CARGO_HOME=/opt/cargo \
     VOYAHTUNE_TEST_GSON_JAR=/opt/voyahtune-test/gson-2.11.0.jar \
-    PATH=/usr/lib/jvm/java-21-openjdk-amd64/bin:/opt/cargo/bin:/opt/android-sdk/cmdline-tools/latest/bin:/usr/local/go/bin:/usr/local/node/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+    PATH=/usr/lib/jvm/java-25-openjdk-amd64/bin:/opt/cargo/bin:/opt/android-sdk/cmdline-tools/latest/bin:/usr/local/go/bin:/usr/local/node/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
 RUN apt-get update \
     && apt-get install --yes --no-install-recommends \
-        build-essential ca-certificates curl file git openjdk-21-jdk-headless openjdk-25-jdk-headless \
+        build-essential ca-certificates curl file git openjdk-25-jdk-headless \
         patch python3 unzip xz-utils zip \
     && rm -rf /var/lib/apt/lists/*
 

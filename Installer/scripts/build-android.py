@@ -6,15 +6,19 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
 from build_versions import ROOT, build_environment
 
+sys.path.insert(0, str(ROOT / "Packaging/new/scripts"))
+from android_toolchain import java_home
 
-def signer(apksigner, apk):
+
+def signer(apksigner, apk, environment):
     output = subprocess.check_output(
-        [apksigner, "verify", "--print-certs", apk], text=True,
+        [apksigner, "verify", "--print-certs", apk], env=environment, text=True,
     )
     certificates = re.findall(
         r"^Signer #\d+ certificate SHA-256 digest: ([0-9a-f]{64})$", output, re.MULTILINE,
@@ -41,23 +45,29 @@ def main():
         if not (tools / tool).is_file():
             parser.error(f"Android build tool missing: {tools / tool}")
 
+    jdk = java_home(os.environ.get("VOYAH_ANDROID_JAVA_HOME"))
+    build_env = {
+        **os.environ,
+        "ANDROID_HOME": str(Path(sdk).resolve()),
+        "JAVA_HOME": str(jdk),
+        "PATH": str(jdk / "bin") + os.pathsep + os.environ.get("PATH", ""),
+        "VOYAH_INSTALLER_VERSION": version,
+    }
     project = ROOT / "Installer/android"
-    references = [signer(tools / "apksigner", apk) for apk in args.reference_apk]
+    references = [signer(tools / "apksigner", apk, build_env) for apk in args.reference_apk]
     if len(set(references)) > 1:
         raise ValueError("Native and RestoreMode APK certificates do not match")
-    build_env = {**os.environ, "ANDROID_HOME": str(Path(sdk).resolve()),
-                 "VOYAH_INSTALLER_VERSION": version}
-    if android_java := os.environ.get("VOYAH_ANDROID_JAVA_HOME"):
-        build_env["JAVA_HOME"] = android_java
     subprocess.run(
-        [project / "gradlew", "--no-daemon", "assembleRelease"], cwd=project, check=True,
+        [project / "gradlew", "--no-daemon", "assembleRelease"],
+        cwd=project,
+        check=True,
         env=build_env,
     )
     apk = project / "build/outputs/apk/release/VoyahTuneInstaller-release.apk"
-    certificate = signer(tools / "apksigner", apk)
+    certificate = signer(tools / "apksigner", apk, build_env)
     if any(reference != certificate for reference in references):
         raise ValueError("Android Installer is signed with a different key from the payload")
-    badging = subprocess.check_output([tools / "aapt", "dump", "badging", apk], text=True)
+    badging = subprocess.check_output([tools / "aapt", "dump", "badging", apk], env=build_env, text=True)
     if not re.search(
         rf"^package: name='ru\.voyahtune\.installer' versionCode='\d+' versionName='{re.escape(version)}'",
         badging, re.MULTILINE,

@@ -2,10 +2,6 @@
 set -eu
 SOLUTION=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 REPOSITORY=$(CDPATH= cd -- "$SOLUTION/../.." && pwd)
-if [ -z "${JAVA_HOME:-}" ] && [ "$(uname -s)" = Darwin ]; then
-    JAVA_HOME=$(/usr/libexec/java_home -v 21)
-    export JAVA_HOME
-fi
 VERSION=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["voyahtune"])' "$REPOSITORY/versions.json")
 REVISION=$(git -C "$REPOSITORY" rev-parse --short=12 HEAD)
 sh "$SOLUTION/build.sh"

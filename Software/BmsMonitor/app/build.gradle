@@ -1,17 +1,15 @@
 plugins {
     id 'com.android.application'
-    id 'org.jetbrains.kotlin.android'
 }
 
 android {
     namespace 'com.bms.monitor'
     compileSdk 35
-    buildToolsVersion "35.0.0"
 
     defaultConfig {
         applicationId "com.bms.monitor"
         minSdk 24
-        targetSdk 36            // Android 11
+        targetSdk 36
         versionCode 1
         versionName "1.0"
     }
@@ -24,13 +22,9 @@ android {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
-    kotlinOptions {
-        jvmTarget = '17'
-    }
-
-    packagingOptions {
+    packaging {
         resources {
-            // bcprov и jsch содержат одинаковые OSGi-манифесты
+            // Both Bouncy Castle and JSch provide an OSGi manifest.
             excludes += 'META-INF/versions/*/OSGI-INF/MANIFEST.MF'
         }
     }
@@ -38,13 +32,11 @@ android {
     buildTypes {
         release {
             minifyEnabled false
-            signingConfig = signingConfigs.getByName("debug")
-
+            signingConfig = signingConfigs.getByName('debug')
         }
     }
 }
 
-// После ./gradlew assembleRelease класть готовый APK в корень проекта как BmsMonitor.apk
 tasks.register('copyReleaseApk') {
     doLast {
         copy {
@@ -72,8 +64,7 @@ dependencies {
     implementation 'androidx.lifecycle:lifecycle-livedata-ktx:2.6.2'
     implementation 'androidx.lifecycle:lifecycle-runtime-ktx:2.6.2'
     implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3'
-    // SSH-клиент
     implementation 'com.github.mwiede:jsch:0.2.17'
-    // Ed25519 для JSch на Android (java.security не поддерживает EdDSA)
+    // Enable Ed25519 for JSch on Android versions without an EdDSA provider.
     implementation 'org.bouncycastle:bcprov-jdk18on:1.78.1'
 }
