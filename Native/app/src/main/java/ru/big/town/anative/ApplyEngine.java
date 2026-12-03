@@ -49,6 +49,7 @@ public final class ApplyEngine {
     }
 
     public static void resetRestoreGate(String reason) {
+        HeadlightSelectionController.WAKE.sleep();
         final long gateGeneration;
         final long runGeneration;
         synchronized (RESTORE_LOCK) {

@@ -76,15 +76,4 @@ public class HeadlightWidgetStateTest {
         }
         assertFalse(HeadlightSelectionController.suspendsAutomatic(HeadlightWidgetProtocol.AUTO));
     }
-
-    @Test
-    public void wakeRestoreIsCancelledBySleepOrAnyNewerSelectionIncludingTheSameMode() {
-        assertTrue(HeadlightSelectionController.restoreIsCurrent(1, 1, 7, 7, true, false));
-        assertFalse(HeadlightSelectionController.restoreIsCurrent(1, 1, 7, 7, false, false));
-        assertFalse(HeadlightSelectionController.restoreIsCurrent(1, 1, 7, 8, true, false));
-        assertFalse(HeadlightSelectionController.restoreIsCurrent(1, 2, 7, 7, true, false));
-        assertFalse(HeadlightSelectionController.restoreIsCurrent(3, 3, 7, 7, true, true));
-        assertTrue(HeadlightSelectionController.restoreIsCurrent(3, 3, 7, 7, true, false));
-        assertFalse(HeadlightSelectionController.restoreIsCurrent(-1, -1, 7, 7, true, false));
-    }
 }

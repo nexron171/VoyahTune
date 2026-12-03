@@ -251,6 +251,7 @@ public class SetModesReceiverDynamic extends BroadcastReceiver {
                                 .equals(receivedIntent))) {
             Log.i(TAG, "onReceive ACTION_SCREEN_ON or GARAGE_MODE_OFF");
             ApplyEngine.activateWake(receivedIntent);
+            HeadlightSelectionController.beginWake(context.getApplicationContext());
             if (Intent.ACTION_SCREEN_ON.equals(receivedIntent) && wakeCallback != null) {
                 wakeCallback.run();
             }
@@ -732,22 +733,8 @@ public class SetModesReceiverDynamic extends BroadcastReceiver {
             toggleSetting(ctx, "forcedEv", completion);
         } else if ("toggle_pedestrian_sound".equals(action)) {
             toggleSetting(ctx, "disablePedestrianSound", completion);
-        } else if ("toggle_headlights".equals(action)) {
-            toggleHeadlights(ctx, completion);
-        } else if ("toggle_headlights_auto".equals(action)) {
-            toggleHeadlightsAuto(ctx, completion);
-        } else if (HeadlightCommandController.PARKING_AUTO_ACTION.equals(action)) {
-            HeadlightCommandController.toggleParkingAuto(ctx, completion);
-        } else if (action.startsWith("headlights:")) {
-            HeadlightCommandController.select(
-                    ctx,
-                    action,
-                    sent ->
-                            completion.accept(
-                                    sent
-                                            ? ActionResult.sent(action)
-                                            : ActionResult.failed(
-                                                    action, "Не удалось отправить команду света")));
+        } else if (HeadlightCommandController.handles(action)) {
+            HeadlightCommandController.select(ctx, action, completion);
         } else if ("wash".equals(action)) {
             SetModesService.requestWashAction(ctx, completion);
         } else if (action.startsWith("can:")) {
@@ -1085,78 +1072,5 @@ public class SetModesReceiverDynamic extends BroadcastReceiver {
                     Log.i(TAG, "STEER_ACTION " + key + ": " + current + " → " + next);
                 },
                 () -> completion.accept(result[0]));
-    }
-
-    /** Переключить фары теми же CAN-командами, которые использует автоматический свет. */
-    private static void toggleHeadlights(
-            Context ctx, java.util.function.Consumer<ActionResult> completion) {
-        final Context app = ctx.getApplicationContext();
-        ActionResult[] result = {
-            ActionResult.failed("", "Не удалось отправить команду автомобилю")
-        };
-        final ManualAutoGate.Ticket manualTicket =
-                LightSensorService.reserveManualHeadlightCommand();
-        ApplyEngine.postUserCommand(
-                "steer headlights",
-                () -> {
-                    android.content.SharedPreferences prefs =
-                            app.getSharedPreferences("NativePrefs", Context.MODE_PRIVATE);
-                    boolean current = prefs.getBoolean("steerHeadlightsOn", false);
-                    boolean next = !current;
-                    boolean previousManualAuto = LightSensorService.setManualAutoOverride(false);
-                    if (!MainActivity.setHeadlights(app, next)) {
-                        LightSensorService.setManualAutoOverride(previousManualAuto);
-                        Log.w(TAG, "STEER_ACTION headlights: CAN failed, state not persisted");
-                        return;
-                    }
-                    result[0] = ActionResult.sent("headlights:" + (next ? "low" : "off"));
-                    prefs.edit().putBoolean("steerHeadlightsOn", next).apply();
-                    Log.i(TAG, "STEER_ACTION headlights: " + current + " → " + next);
-                },
-                () -> {
-                    manualTicket.close();
-                    completion.accept(result[0]);
-                });
-    }
-
-    /** Независимая пара для руля: штатный Auto ↔ ручной ближний свет. */
-    private static void toggleHeadlightsAuto(
-            Context ctx, java.util.function.Consumer<ActionResult> completion) {
-        final Context app = ctx.getApplicationContext();
-        ActionResult[] result = {
-            ActionResult.failed("", "Не удалось отправить команду автомобилю")
-        };
-        final ManualAutoGate.Ticket manualTicket =
-                LightSensorService.reserveManualHeadlightCommand();
-        ApplyEngine.postUserCommand(
-                "steer headlights auto/low",
-                () -> {
-                    android.content.SharedPreferences prefs =
-                            app.getSharedPreferences("NativePrefs", Context.MODE_PRIVATE);
-                    boolean currentLowBeam = prefs.getBoolean("steerHeadlightsAutoLowBeam", false);
-                    boolean nextLowBeam = !currentLowBeam;
-                    boolean previousManualAuto =
-                            LightSensorService.setManualAutoOverride(!nextLowBeam);
-                    if (!MainActivity.setHeadlightsAutoLow(app, nextLowBeam)) {
-                        LightSensorService.setManualAutoOverride(previousManualAuto);
-                        Log.w(
-                                TAG,
-                                "STEER_ACTION headlights auto/low: CAN failed, state not"
-                                        + " persisted");
-                        return;
-                    }
-                    result[0] = ActionResult.sent("headlights:" + (nextLowBeam ? "low" : "auto"));
-                    prefs.edit().putBoolean("steerHeadlightsAutoLowBeam", nextLowBeam).apply();
-                    Log.i(
-                            TAG,
-                            "STEER_ACTION headlights auto/low: "
-                                    + (currentLowBeam ? "LOW_BEAM" : "AUTO")
-                                    + " → "
-                                    + (nextLowBeam ? "LOW_BEAM" : "AUTO"));
-                },
-                () -> {
-                    manualTicket.close();
-                    completion.accept(result[0]);
-                });
     }
 }

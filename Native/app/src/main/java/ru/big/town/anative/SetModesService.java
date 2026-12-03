@@ -1865,7 +1865,6 @@ public class SetModesService extends Service {
                 "restore auto light service switch",
                 () -> {
                     AutoLightSettings.restore(this);
-                    HeadlightSelectionController.restore(this);
                     return true;
                 },
                 null);
@@ -1899,6 +1898,11 @@ public class SetModesService extends Service {
         ScenarioEngine engine = scenarioEngine;
         scenarioEngine = null;
         if (engine != null) engine.close();
+    }
+
+    boolean runTriggeredScenario(String id, ScenarioRunner.Actions actions) {
+        ScenarioEngine engine = scenarioEngine;
+        return engine != null && engine.runNow(id, actions);
     }
 
     /** Живой снимок сценариев из RestoreMode; без запущенного сервиса остаётся в NativePrefs. */
@@ -2168,6 +2172,7 @@ public class SetModesService extends Service {
         cabinTemperature = CabinTemperatureController.get(this);
         clearApps = new ClearAppsController(this::performCloseAllApps);
         ApplyEngine.activateWake("service create");
+        HeadlightSelectionController.beginWake(getApplicationContext());
         // A stale file from an earlier boot is fail-closed and removed on first service creation.
         ApolloSettingsRuntimeState.isEnabled(this);
         washModeController = WashModeController.create(this);
@@ -2250,6 +2255,7 @@ public class SetModesService extends Service {
             ScenarioTriggerPersistence.wake(this, state);
             requestWashModeCleanup("power state " + powerStateName(state));
             ApplyEngine.activateWake("power state " + powerStateName(state));
+            HeadlightSelectionController.beginWake(getApplicationContext());
             boolean screenReady =
                     isScreenInteractive()
                             || state == CarPowerManager.CarPowerStateListener.ON
@@ -2658,6 +2664,7 @@ public class SetModesService extends Service {
 
     @Override
     public void onDestroy() {
+        HeadlightSelectionController.WAKE.sleep();
         Log.i(TAG, "onDestroy()");
         if (applicationStartup != null) applicationStartup.close();
         if (suspensionWidget != null) suspensionWidget.close();

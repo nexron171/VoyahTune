@@ -69,7 +69,7 @@ final class ScenarioEngine {
 
     ScenarioEngine(ScenarioEnvironment environment) {
         this.environment = environment;
-        this.runner = new ScenarioRunner(environment);
+        this.runner = new ScenarioRunner();
         thread = new HandlerThread("ScenarioEngine");
         thread.start();
         handler = new Handler(thread.getLooper());
@@ -117,6 +117,10 @@ final class ScenarioEngine {
 
     /** Запуск вручную: плитка на главном экране или голосовая команда. */
     boolean runNow(String id) {
+        return runNow(id, environment::execute);
+    }
+
+    boolean runNow(String id, ScenarioRunner.Actions actions) {
         if (id == null) return false;
         for (ScenarioDefinition scenario : scenarios) {
             if (!scenario.id.equals(id)) continue;
@@ -126,7 +130,7 @@ final class ScenarioEngine {
                 Log.w(TAG, "Сценарий " + id + " выключен или пуст");
                 return false;
             }
-            handler.post(() -> start(scenario, "manual", false));
+            handler.post(() -> start(scenario, "manual", false, actions));
             return true;
         }
         Log.w(TAG, "Сценарий не найден: " + id);
@@ -281,19 +285,22 @@ final class ScenarioEngine {
             if (test) toast("Сценарий «" + scenario.name + "» уже выполняется");
             return;
         }
+        ScenarioRunner.Actions actions =
+                test ? environment::execute : environment.triggeredActions();
         if (scenario.conditions.isEmpty()) {
-            start(scenario, reason, test);
+            start(scenario, reason, test, actions);
             return;
         }
         TemperatureSnapshot eventTemperatures = temperatures;
         conditionExecutor.execute(
                 () -> {
-                    ScenarioPolicy.Snapshot snapshot = environment.snapshot(scenario, eventTemperatures);
+                    ScenarioPolicy.Snapshot snapshot =
+                            environment.snapshot(scenario, eventTemperatures);
                     String failure = ScenarioPolicy.firstFailingCondition(scenario, snapshot);
                     handler.post(
                             () -> {
                                 if (failure == null) {
-                                    start(scenario, reason, test);
+                                    start(scenario, reason, test, actions);
                                 } else {
                                     Log.i(
                                             TAG,
@@ -325,7 +332,11 @@ final class ScenarioEngine {
     }
 
     /** Только handler движка: держит running/lastRunElapsed без блокировок. */
-    private void start(ScenarioDefinition scenario, String reason, boolean test) {
+    private void start(
+            ScenarioDefinition scenario,
+            String reason,
+            boolean test,
+            ScenarioRunner.Actions actions) {
         if (closed) return;
         if (running.contains(scenario.id)) {
             if (test || "manual".equals(reason))
@@ -340,6 +351,7 @@ final class ScenarioEngine {
         Log.i(TAG, "Запуск «" + scenario.name + "»: " + reason);
         runner.run(
                 scenario,
+                actions,
                 (id, accepted, total) ->
                         handler.post(
                                 () -> {

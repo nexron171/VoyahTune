@@ -34,6 +34,10 @@ interface ScenarioEnvironment {
 
     void execute(String action, ScenarioActionExecutor.Completion completion);
 
+    default ScenarioRunner.Actions triggeredActions() {
+        return this::execute;
+    }
+
     void notifyUser(String text);
 
     default void notifyUser(String text, boolean error) {
@@ -100,13 +104,16 @@ interface ScenarioEnvironment {
             }
 
             @Override
-            public Subscription cabinTemperature(Handler handler, TemperatureSignal.Listener listener) {
+            public Subscription cabinTemperature(
+                    Handler handler, TemperatureSignal.Listener listener) {
                 return CabinTemperatureController.get(service).subscribe(handler, listener);
             }
 
             @Override
-            public Subscription ambientTemperature(Handler handler, TemperatureSignal.Listener listener) {
-                return VehicleStateControllers.get(service).subscribeAmbientTemperature(handler, listener);
+            public Subscription ambientTemperature(
+                    Handler handler, TemperatureSignal.Listener listener) {
+                return VehicleStateControllers.get(service)
+                        .subscribeAmbientTemperature(handler, listener);
             }
 
             @Override
@@ -186,6 +193,12 @@ interface ScenarioEnvironment {
                     ScenarioTriggerHistory history) {
                 return !trigger.firstOnly
                         || ScenarioTriggerPersistence.accept(service, scenarioId, trigger);
+            }
+
+            @Override
+            public ScenarioRunner.Actions triggeredActions() {
+                long trip = HeadlightSelectionController.WAKE.trip();
+                return (action, completion) -> actions.executeTriggered(action, trip, completion);
             }
 
             @Override

@@ -4,18 +4,18 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.util.Log;
 
 import ru.big.town.common.HeadlightWidgetProtocol;
 
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 
 /** Durable widget intent; wake retries cannot overwrite a newer explicit selection. */
 final class HeadlightSelectionController {
     static final String SAVED_MODE = "headlightWidgetMode";
-    private static final AtomicLong REVISION = new AtomicLong();
+    static final HeadlightWakePolicy WAKE = new HeadlightWakePolicy();
 
     private HeadlightSelectionController() {}
 
@@ -39,7 +39,6 @@ final class HeadlightSelectionController {
             return;
         }
         Context application = context.getApplicationContext();
-        REVISION.incrementAndGet();
         AtomicBoolean sent = new AtomicBoolean();
         ManualAutoGate.Ticket ticket = LightSensorService.reserveManualHeadlightCommand();
         ApplyEngine.postUserCommand(
@@ -64,53 +63,75 @@ final class HeadlightSelectionController {
                 });
     }
 
-    /** Called after restoring the auto-light setting, on startup and each physical wake. */
-    static void restore(Context context) {
-        int mode = selected(context);
-        if (!HeadlightWidgetProtocol.validMode(mode)) {
-            return;
+    static void beginWake(Context context) {
+        long wake = WAKE.beginWake(SystemClock.elapsedRealtime());
+        if (wake == 0) return;
+        ApplyEngine.postWakeAction(
+                "restore parked headlights",
+                () -> {
+                    if (selected(context) == HeadlightWidgetProtocol.OFF) restore(context, wake);
+                    return true;
+                },
+                null);
+        try {
+            VehicleStateControllers.get(context).requestGearSnapshot();
+        } catch (RuntimeException unavailable) {
+            Log.w("HeadlightSelection", "Cannot refresh gear at wake", unavailable);
         }
-        if (automaticActive(context)) {
+    }
+
+    static void onGear(Context context, CanBusEvent event) {
+        long wake = WAKE.observeGear(event);
+        if (wake == 0) return;
+        ApplyEngine.postWakeAction(
+                "restore trip headlights",
+                () -> {
+                    if (!WAKE.allowsTrip(wake)) return false;
+                    AutoLightSettings.restore(context);
+                    restore(context, wake);
+                    return true;
+                },
+                null);
+    }
+
+    private static void restore(Context context, long wake) {
+        int mode = selected(context);
+        if (!WAKE.claimRestore(wake, mode)) return;
+        if (!suspendsAutomatic(mode) && preferences(context).getBoolean("autoLight", false)) {
             LightSensorService.resumeAutomaticControl(context);
             return;
         }
-        HeadlightCanTransport.initialize(context);
-        restore(
-                context.getApplicationContext(),
-                mode,
-                REVISION.get(),
-                ApplyEngine.capturePhysicalWakeGeneration(),
-                0);
-    }
-
-    private static void restore(Context context, int mode, long revision, long wake, int attempt) {
-        if (!current(context, mode, revision, wake)) {
+        if (!HeadlightWidgetProtocol.validMode(mode)) {
             return;
         }
-        ManualAutoGate.Ticket ticket = LightSensorService.reserveManualHeadlightCommand();
+        Context application = context.getApplicationContext();
+        HeadlightCanTransport.whenReadyForRestore(
+                application, () -> restore(application, mode, wake, 0));
+    }
+
+    private static void restore(Context context, int mode, long wake, int attempt) {
+        if (!current(context, mode, wake)) {
+            return;
+        }
+        ManualAutoGate.Ticket ticket = LightSensorService.reserveHeadlightCommand();
         ApplyEngine.postWakeAction(
                 "restore headlight widget selection",
                 () ->
-                        current(context, mode, revision, wake)
-                                && HeadlightCommandController.apply(
-                                        context,
-                                        HeadlightCanPolicy.commandForAction(
-                                                HeadlightWidgetProtocol.action(mode))),
+                        CanSender.runGuardedSend(
+                                () -> current(context, mode, wake),
+                                () ->
+                                        HeadlightCommandController.apply(
+                                                context,
+                                                HeadlightCanPolicy.commandForAction(
+                                                        HeadlightWidgetProtocol.action(mode)))),
                 result -> {
                     ticket.close();
                     if (result == ApplyEngine.WakeActionResult.FAILED
-                            && current(context, mode, revision, wake)) {
+                            && current(context, mode, wake)) {
                         if (attempt < 9) {
                             new Handler(Looper.getMainLooper())
                                     .postDelayed(
-                                            () ->
-                                                    restore(
-                                                            context,
-                                                            mode,
-                                                            revision,
-                                                            wake,
-                                                            attempt + 1),
-                                            1000);
+                                            () -> restore(context, mode, wake, attempt + 1), 1000);
                         } else {
                             Log.w(
                                     "HeadlightSelection",
@@ -120,28 +141,8 @@ final class HeadlightSelectionController {
                 });
     }
 
-    private static boolean current(Context context, int mode, long revision, long wake) {
-        return restoreIsCurrent(
-                mode,
-                selected(context),
-                revision,
-                REVISION.get(),
-                ApplyEngine.isPhysicalWakeGenerationActive(wake),
-                automaticActive(context));
-    }
-
-    static boolean restoreIsCurrent(
-            int requested,
-            int saved,
-            long revision,
-            long currentRevision,
-            boolean awake,
-            boolean automatic) {
-        return HeadlightWidgetProtocol.validMode(requested)
-                && requested == saved
-                && revision == currentRevision
-                && awake
-                && !automatic;
+    private static boolean current(Context context, int mode, long wake) {
+        return WAKE.mayRestore(wake) && mode == selected(context) && !automaticActive(context);
     }
 
     private static SharedPreferences preferences(Context context) {

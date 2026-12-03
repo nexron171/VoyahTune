@@ -104,8 +104,7 @@ final class VehicleStateControllers {
         stateHandler.post(
                 () -> {
                     if (canBusSubscription == null) return;
-                    canBusSubscription.forgetGearStatus();
-                    canBusEventHub.requestGearSnapshot();
+                    canBusEventHub.requestGearSnapshot(canBusSubscription);
                 });
     }
 
@@ -165,6 +164,7 @@ final class VehicleStateControllers {
                 doorsStateController.accept(event.second);
                 break;
             case GEAR:
+                HeadlightSelectionController.onGear(appContext, event);
                 if (!accRestore && event.origin == CanBusEvent.Origin.LIVE) {
                     if (event.first == 3) ApplyEngine.stopEarlyDriveRestore("gear Drive");
                     ApplyEngine.noteGear(event.first);

@@ -11,6 +11,10 @@ import java.util.function.Consumer;
 
 /** Runs steps in order and counts command outcomes independently of pauses. */
 final class ScenarioRunner {
+    interface Actions {
+        void execute(String action, ScenarioActionExecutor.Completion completion);
+    }
+
     interface Listener {
         void onFinished(String scenarioId, int accepted, int total);
     }
@@ -21,14 +25,12 @@ final class ScenarioRunner {
         void clear();
     }
 
-    private final ScenarioEnvironment environment;
     private final Scheduler scheduler;
     private final Consumer<String> log;
     private volatile boolean closed;
 
-    ScenarioRunner(ScenarioEnvironment environment) {
+    ScenarioRunner() {
         this(
-                environment,
                 new Scheduler() {
                     private final Handler handler = new Handler(Looper.getMainLooper());
 
@@ -45,8 +47,7 @@ final class ScenarioRunner {
                 message -> Log.i("ScenarioRunner", message));
     }
 
-    ScenarioRunner(ScenarioEnvironment environment, Scheduler scheduler, Consumer<String> log) {
-        this.environment = environment;
+    ScenarioRunner(Scheduler scheduler, Consumer<String> log) {
         this.scheduler = scheduler;
         this.log = log;
     }
@@ -56,8 +57,8 @@ final class ScenarioRunner {
         scheduler.clear();
     }
 
-    void run(ScenarioDefinition scenario, Listener listener) {
-        runStep(scenario, 0, 0, 0, listener);
+    void run(ScenarioDefinition scenario, Actions actions, Listener listener) {
+        runStep(scenario, 0, 0, 0, actions, listener);
     }
 
     private void runStep(
@@ -65,6 +66,7 @@ final class ScenarioRunner {
             int index,
             int acceptedCount,
             int total,
+            Actions actions,
             Listener listener) {
         if (closed) return;
         if (index >= scenario.steps.size()) {
@@ -76,7 +78,7 @@ final class ScenarioRunner {
             int seconds = ScenarioProtocol.clampPauseSeconds(step.seconds);
             log.accept("Сценарий «" + scenario.name + "»: пауза " + seconds + " с");
             scheduler.post(
-                    () -> runStep(scenario, index + 1, acceptedCount, total, listener),
+                    () -> runStep(scenario, index + 1, acceptedCount, total, actions, listener),
                     seconds * 1000L);
             return;
         }
@@ -98,11 +100,12 @@ final class ScenarioRunner {
                                             index + 1,
                                             acceptedCount + (accepted ? 1 : 0),
                                             total + 1,
+                                            actions,
                                             listener),
                             0);
                 };
         try {
-            environment.execute(step.value, completion);
+            actions.execute(step.value, completion);
         } catch (RuntimeException exception) {
             completion.onFinished(false, "Не удалось выполнить действие: " + step.value);
         }

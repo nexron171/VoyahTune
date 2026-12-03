@@ -1475,6 +1475,8 @@ public class LightSensorService extends Service {
     }
 
     private boolean commit(boolean targetOn, String reason) {
+        long trip = HeadlightSelectionController.WAKE.trip();
+        if (trip == 0) return false;
         // Единственная точка записи света. В режиме наблюдения ничего не отправляем: сценариям
         // нужен только уровень датчика, а автосвет выключен.
         if (observeOnly) {
@@ -1499,13 +1501,19 @@ public class LightSensorService extends Service {
         ApplyEngine.postWakeAction(
                 "auto light " + (targetOn ? "low" : "off"),
                 () -> {
-                    if (!MANUAL_AUTO_GATE.isAutomaticActionCurrent(automaticToken)) {
+                    if (!HeadlightSelectionController.WAKE.allowsTrip(trip)
+                            || !MANUAL_AUTO_GATE.isAutomaticActionCurrent(automaticToken)) {
                         Log.i(TAG, "auto-light action superseded by newer manual intent");
                         // The manual command may still fail. Keep this commit retryable instead of
                         // recording a send which never happened.
                         return false;
                     }
-                    return MainActivity.setHeadlights(this, targetOn);
+                    return CanSender.runGuardedSend(
+                            () ->
+                                    HeadlightSelectionController.WAKE.allowsTrip(trip)
+                                            && MANUAL_AUTO_GATE.isAutomaticActionCurrent(
+                                                    automaticToken),
+                            () -> MainActivity.setHeadlights(this, targetOn));
                 },
                 result -> {
                     if (result != ApplyEngine.WakeActionResult.SUCCESS) {
@@ -1684,6 +1692,11 @@ public class LightSensorService extends Service {
             };
 
     static ManualAutoGate.Ticket reserveManualHeadlightCommand() {
+        HeadlightSelectionController.WAKE.manualChoice();
+        return reserveHeadlightCommand();
+    }
+
+    static ManualAutoGate.Ticket reserveHeadlightCommand() {
         return MANUAL_AUTO_GATE.reserveManualCommand();
     }
 

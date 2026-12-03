@@ -203,15 +203,23 @@ final class CanBusEventHub {
         }
     }
 
-    /**
-     * A fresh TX6 sample is required after restoring a trip; a cached D cannot prove current gear.
-     */
+    void requestGearSnapshot(Subscription observer) {
+        // An older in-flight read must finish before the observer forgets its previous sample.
+        gearQueryHandler.post(
+                () -> {
+                    observer.forgetGearStatus();
+                    requestGearSnapshot();
+                });
+    }
+
+    /** A cached D cannot prove current gear after a wake. */
     void requestGearSnapshot() {
         if (!gearQueryPending.compareAndSet(false, true)) return;
         gearQueryHandler.post(
                 () -> {
                     IBinder binder;
                     long epoch, revision;
+                    long sampleStarted = SystemClock.elapsedRealtime();
                     synchronized (eventLock) {
                         binder = remote;
                         epoch = activeEpoch;
@@ -238,7 +246,7 @@ final class CanBusEventHub {
                                                 CanBusEvent.Origin.SEED,
                                                 epoch,
                                                 ++nextSequence,
-                                                SystemClock.elapsedRealtime(),
+                                                sampleStarted,
                                                 value));
                             }
                         }

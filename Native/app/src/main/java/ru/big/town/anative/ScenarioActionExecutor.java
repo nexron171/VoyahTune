@@ -6,6 +6,7 @@ import android.os.Looper;
 import android.os.ResultReceiver;
 import android.os.SystemClock;
 
+import ru.big.town.common.ScenarioProtocol;
 import ru.big.town.common.WallpaperProtocol;
 
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -33,6 +34,63 @@ final class ScenarioActionExecutor {
 
     ScenarioActionExecutor(SetModesService service) {
         this.service = service;
+    }
+
+    void executeTriggered(String action, long trip, Completion completion) {
+        if (action != null && action.startsWith(ScenarioProtocol.ACTION_RUN_PREFIX)) {
+            boolean started =
+                    service.runTriggeredScenario(
+                            action.substring(ScenarioProtocol.ACTION_RUN_PREFIX.length()),
+                            (nested, result) -> executeTriggered(nested, trip, result));
+            completion.onFinished(started, started ? null : "Сценарий недоступен");
+            return;
+        }
+        if (action == null
+                || (!HeadlightCommandController.handles(action)
+                        && !action.startsWith("rear_fog:")
+                        && !action.startsWith("auto_light:"))) {
+            execute(action, completion);
+            return;
+        }
+        HeadlightWakePolicy wake = HeadlightSelectionController.WAKE;
+        if (!wake.allowsTrip(trip)) {
+            completion.onFinished(false, "Свет пропущен до начала поездки");
+            return;
+        }
+        if (action.startsWith("auto_light:")) {
+            ApplyEngine.postWakeAction(
+                    "scenario " + action,
+                    () -> {
+                        if (!wake.allowsTrip(trip)) return false;
+                        AutoLightSettings.set(service, action.endsWith(":on"));
+                        return true;
+                    },
+                    result -> completeLightAction(result, completion));
+            return;
+        }
+        ManualAutoGate.Ticket ticket = LightSensorService.reserveHeadlightCommand();
+        ApplyEngine.postWakeAction(
+                "scenario " + action,
+                () ->
+                        CanSender.runGuardedSend(
+                                () -> wake.allowsTrip(trip),
+                                () ->
+                                        action.startsWith("rear_fog:")
+                                                ? RearFogController.execute(service, action)
+                                                        .isEmpty()
+                                                : HeadlightCommandController.execute(
+                                                                service, action)
+                                                        .accepted),
+                result -> {
+                    ticket.close();
+                    completeLightAction(result, completion);
+                });
+    }
+
+    private static void completeLightAction(
+            ApplyEngine.WakeActionResult result, Completion completion) {
+        boolean accepted = result == ApplyEngine.WakeActionResult.SUCCESS;
+        completion.onFinished(accepted, accepted ? null : "Команда света не выполнена");
     }
 
     void execute(String action, Completion completion) {
@@ -83,10 +141,6 @@ final class ScenarioActionExecutor {
         }
         if (service.isVoiceServiceAction(action)) {
             runServiceAction(action, completion);
-            return;
-        }
-        if (action.startsWith("headlights:")) {
-            setHeadlights(action, completion);
             return;
         }
         if (action.startsWith("suspension_maintenance:")
@@ -226,15 +280,6 @@ final class ScenarioActionExecutor {
         } catch (RuntimeException e) {
             completion.onFinished(false, "Не удалось выполнить команду");
         }
-    }
-
-    private void setHeadlights(String action, Completion completion) {
-        HeadlightCommandController.select(
-                service,
-                action,
-                sent ->
-                        completion.onFinished(
-                                sent, sent ? null : "Не удалось отправить команду автомобилю"));
     }
 
     private void setToggle(String action, Completion completion) {

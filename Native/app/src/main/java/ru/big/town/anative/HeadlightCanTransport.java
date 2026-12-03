@@ -57,6 +57,7 @@ final class HeadlightCanTransport {
     private boolean schemaReady;
     private boolean connectionRegistered;
     private IBinder canBusBinder;
+    private Runnable pendingRestore;
 
     private final Runnable rebindRunnable = this::bindCanBus;
 
@@ -76,11 +77,15 @@ final class HeadlightCanTransport {
                         restartBinding();
                         return;
                     }
+                    Runnable restore;
                     synchronized (lock) {
                         canBusBinder = service;
+                        restore = pendingRestore;
+                        pendingRestore = null;
                     }
                     mainHandler.removeCallbacks(rebindRunnable);
                     Log.i(TAG, "CanBusService connected; headlight TX58 ready");
+                    if (restore != null) restore.run();
                 }
 
                 @Override
@@ -113,6 +118,17 @@ final class HeadlightCanTransport {
      */
     static void initialize(Context context) {
         INSTANCE.initializeInternal(context);
+    }
+
+    static void whenReadyForRestore(Context context, Runnable restore) {
+        initialize(context);
+        synchronized (INSTANCE.lock) {
+            if (INSTANCE.canBusBinder == null || !INSTANCE.canBusBinder.isBinderAlive()) {
+                INSTANCE.pendingRestore = restore;
+                return;
+            }
+        }
+        restore.run();
     }
 
     /** Sends LOW_BEAM for true and explicit OUT_LAMP_OFF for false. */
@@ -238,6 +254,7 @@ final class HeadlightCanTransport {
             data.writeInt(ordinal.intValue());
             data.writeInt(command.stableId);
             data.writeInt(HeadlightCanPolicy.ACTIVATE);
+            if (!CanSender.beginFrameAttemptForCurrentGuard()) return false;
             if (!binder.transact(TX_SET_VEHICLE_STATE, data, reply, 0)) {
                 Log.e(TAG, "TX58 rejected for " + command.vehicleStateName);
                 return false;
