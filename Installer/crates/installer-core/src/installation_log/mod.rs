@@ -442,7 +442,11 @@ impl InstallationLog {
         };
         // Freeze the packet list before networking; collection can continue independently.
         if cursor.offset < end {
-            File::open(self.0.directory.join("logs.jsonl"))?.sync_data()?;
+            OpenOptions::new()
+                .read(true)
+                .write(true)
+                .open(self.0.directory.join("logs.jsonl"))?
+                .sync_data()?;
             spool::write_chunks(&self.0.directory, &info, &mut cursor, end, true, |path| {
                 self.queue_automatic(path)
             })?;
@@ -480,7 +484,11 @@ impl InstallationLog {
             (state.info.clone(), state.journal.metadata()?.len())
         };
         // The snapshot ends at a complete record; appends continue while it is packed.
-        File::open(self.0.directory.join("logs.jsonl"))?.sync_data()?;
+        OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(self.0.directory.join("logs.jsonl"))?
+            .sync_data()?;
         spool::write_chunks(&self.0.directory, &info, &mut cursor, end, flush, notify)
     }
 
