@@ -11,6 +11,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 LOCK = ROOT / "native/dependencies.lock.json"
 
+def patch_bytes(path, expected_sha256):
+    content = path.read_bytes().replace(b"\r\n", b"\n")
+    if hashlib.sha256(content).hexdigest() != expected_sha256:
+        raise RuntimeError(f"Native dependency patch differs from lock: {path}")
+    return content
+
 
 def git(source, *arguments, check=True):
     return subprocess.run(
@@ -36,8 +42,7 @@ def verify_dependencies(directory):
         require_clean(source)
         for patch in dependency.get("patches", []):
             path = ROOT / "native" / patch["path"]
-            if hashlib.sha256(path.read_bytes()).hexdigest() != patch["sha256"]:
-                raise RuntimeError(f"Native dependency patch differs from lock: {path}")
+            patch_bytes(path, patch["sha256"])
     return lock
 
 
@@ -52,8 +57,9 @@ def stage_lsplant(directory, destination):
         shutil.rmtree(destination)
     shutil.copytree(source, destination, ignore=shutil.ignore_patterns(".git", "build", ".cxx"))
     for patch in dependency.get("patches", []):
-        subprocess.run(["patch", "-p1", "-t", "-i", str(ROOT / "native" / patch["path"])],
-                       cwd=destination, check=True, capture_output=True, text=True)
+        subprocess.run(["patch", "-p1", "-t"],
+                       input=patch_bytes(ROOT / "native" / patch["path"], patch["sha256"]),
+                       cwd=destination, check=True, capture_output=True)
 
 
 def prepare(directory):

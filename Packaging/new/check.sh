@@ -8,6 +8,7 @@ export PATH="$JAVA_HOME/bin:$PATH"
 
 mkdir -p "$SOURCE/cache/go-build" "$SOURCE/cache/go-mod"
 python3 "$SOURCE/scripts/check_java_agents.py"
+python3 "$SOURCE/tests/test_native_patch_bytes.py"
 python3 "$SOURCE/tests/test_native_bundle.py"
 python3 "$SOURCE/tests/test_navigation_fonts.py"
 python3 "$SOURCE/../tests/test_acc_preferences.py"
