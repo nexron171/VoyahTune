@@ -3,13 +3,18 @@ package ru.voyahtune.installer;
 import static androidx.test.espresso.Espresso.onView;
 import static androidx.test.espresso.Espresso.pressBack;
 import static androidx.test.espresso.action.ViewActions.click;
+import static androidx.test.espresso.action.ViewActions.scrollTo;
 import static androidx.test.espresso.assertion.ViewAssertions.doesNotExist;
 import static androidx.test.espresso.assertion.ViewAssertions.matches;
 import static androidx.test.espresso.matcher.RootMatchers.isDialog;
+import static androidx.test.espresso.matcher.ViewMatchers.hasSibling;
+import static androidx.test.espresso.matcher.ViewMatchers.isAssignableFrom;
 import static androidx.test.espresso.matcher.ViewMatchers.isChecked;
+import static androidx.test.espresso.matcher.ViewMatchers.isDisplayed;
 import static androidx.test.espresso.matcher.ViewMatchers.isEnabled;
 import static androidx.test.espresso.matcher.ViewMatchers.withContentDescription;
 import static androidx.test.espresso.matcher.ViewMatchers.withText;
+import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.not;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.assertFalse;
@@ -17,8 +22,10 @@ import static org.junit.Assert.assertNotNull;
 import static ru.voyahtune.installer.NativeInstaller.object;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.os.SystemClock;
 import android.util.Base64;
+import android.widget.ProgressBar;
 
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.core.app.ApplicationProvider;
@@ -31,15 +38,19 @@ import java.io.BufferedInputStream;
 import java.io.DataInputStream;
 import java.io.File;
 import java.io.IOException;
+import java.math.BigInteger;
 import java.net.Socket;
 import java.nio.file.Files;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.zip.ZipInputStream;
 import java.util.HashMap;
+import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 import org.junit.Test;
 import org.junit.Assume;
@@ -58,6 +69,60 @@ public final class InstallerWizardTest {
     }
 
     @Test
+    public void marksTheChosenCatalogEntryWhenVersionsShareAnArchive() throws Exception {
+        InstallerApplication application = ApplicationProvider.getApplicationContext();
+        var preferences = installerPreferences(application);
+        String oldSelection = preferences.getString("selection", null);
+        String address = "https://127.0.0.1:1/" + UUID.randomUUID();
+        byte[] addressHash = MessageDigest.getInstance("SHA-256").digest(address.getBytes(StandardCharsets.UTF_8));
+        var downloads = new File(application.getFilesDir(), "installer/downloads");
+        var catalogFile = new File(downloads, String.format("ota-catalog-%064x.json", new BigInteger(1, addressHash)));
+        try (var transport = new AndroidAdbTransport(application, message -> { })) {
+            var installer = new NativeInstaller(application, transport, event -> { });
+            var zip = new File(application.getCacheDir(), "installer-test.zip");
+            JSONObject payload = (JSONObject) installer.call("import", object("path", zip.getAbsolutePath()));
+            String archiveHash = new File(payload.getString("path")).getName();
+            String apkVersion = payload.getString("version");
+            String first = "98.0.1-beta";
+            String second = "98.0.0-beta";
+            JSONArray releases = new JSONArray()
+                    .put(catalogEntry(first, archiveHash, address, zip.length()))
+                    .put(catalogEntry(second, archiveHash, address, zip.length()))
+                    .put(catalogEntry(apkVersion, "0".repeat(64), address, zip.length()));
+            JSONObject catalog = object("schemaVersion", 1, "generatedAt", "", "releases", releases,
+                    "installerDownloads", new JSONArray());
+            Files.write(catalogFile.toPath(), catalog.toString().getBytes(StandardCharsets.UTF_8));
+            JSONObject settings = (JSONObject) installer.call("settings", object());
+            preferences.edit().remove("selection").commit();
+            installer.call("set-address", object("address", address));
+            try (var scenario = ActivityScenario.launch(InstallerActivity.class)) {
+                awaitEnabled("Выбрать " + first);
+                onView(withText("Выбрать " + first)).perform(scrollTo(), click());
+                awaitEnabled("Далее");
+                onView(allOf(withText("✓ Выбран"), hasSibling(withText(first)))).check(matches(withText("✓ Выбран")));
+                onView(withText("Выбрать " + apkVersion)).check(matches(isEnabled()));
+
+                onView(withText("Выбрать " + second)).perform(scrollTo(), click());
+                awaitEnabled("Далее");
+                onView(allOf(withText("✓ Выбран"), hasSibling(withText(first)))).check(doesNotExist());
+                onView(allOf(withText("✓ Выбран"), hasSibling(withText(second)))).check(matches(withText("✓ Выбран")));
+            } finally {
+                installer.call("set-address", object("address", settings.getString("catalogUrl")));
+            }
+        } finally {
+            preferences.edit().putString("selection", oldSelection).commit();
+            Files.deleteIfExists(catalogFile.toPath());
+        }
+    }
+
+    private JSONObject catalogEntry(String version, String archiveHash, String address, long size) {
+        return object("version", version, "channel", "prerelease", "publishedAt", "", "notesUrl", "",
+                "minimumInstallerVersion", "1.9.0", "minimumOtaVersion", "4.0.0",
+                "requirements", object("minInstallerVersion", "1.9.0", "requiredCapabilities", new JSONArray()),
+                "payload", object("url", address, "size", size, "sha256", archiveHash, "manifestSchema", 5));
+    }
+
+    @Test
     public void installsAndRemovesSignedPayloadUsingSharedEngineOnFakeAdb() throws Exception {
         var arguments = InstrumentationRegistry.getArguments();
         String portText = arguments.getString("fakeAdbPort");
@@ -65,11 +130,7 @@ public final class InstallerWizardTest {
         Assume.assumeTrue("Start the test fixture bridge for the full installer run", portText != null && token != null);
         int port = Integer.parseInt(portText);
         InstallerApplication application = ApplicationProvider.getApplicationContext();
-        String activityName = InstallerActivity.class.getName();
-        String packagePrefix = application.getPackageName() + ".";
-        String preferenceName = activityName.startsWith(packagePrefix)
-                ? activityName.substring(packagePrefix.length()) : activityName;
-        var preferences = application.getSharedPreferences(preferenceName, Context.MODE_PRIVATE);
+        var preferences = installerPreferences(application);
         String oldSelection = preferences.getString("selection", null);
         var holdRoot = new AtomicBoolean();
         var rootEntered = new CountDownLatch(1);
@@ -228,23 +289,38 @@ public final class InstallerWizardTest {
 
     private void checkModel(String model, boolean oemOptions) throws Exception {
         InstallerApplication application = ApplicationProvider.getApplicationContext();
-        var preferences = application.getSharedPreferences("InstallerActivity", Context.MODE_PRIVATE);
+        var preferences = installerPreferences(application);
         String oldSelection = preferences.getString("selection", null);
+        var propertiesRequested = new CountDownLatch(1);
+        var releaseProperties = new CountDownLatch(1);
+        var inspectedInstalledApk = new AtomicBoolean();
         application.installerAdbOverride = (request, input, timeout) -> {
             String command = request.getJSONArray("args").getString(0);
+            String script = input == null ? "" : new String(input, StandardCharsets.UTF_8);
+            if (command.equals("pull") || script.startsWith("pm path ") || script.contains("sha256sum ")) {
+                inspectedInstalledApk.set(true);
+                return object("code", 1, "stdout", "", "stderr", "Installed APK files are unavailable");
+            }
             String result = "";
             if (command.equals("devices")) {
                 result = "List of devices attached\nMOCK-CAR\tdevice model:Voyah_Free\n";
             } else if (command.equals("shell")) {
-                String script = new String(input, StandardCharsets.UTF_8);
                 if (script.contains("ro.product.cpu.abilist")) {
+                    propertiesRequested.countDown();
+                    if (!releaseProperties.await(20, TimeUnit.SECONDS)) {
+                        throw new IOException("Timed out waiting for the test to release the head unit check");
+                    }
                     result = "voyah/mock\n" + model + "\n30\narm64-v8a\n";
                 } else if (script.contains("persist.tracking.frombrand")) {
                     result = model + "\nH97C\n";
                 } else if (script.contains("pm list packages")) {
-                    result = "package:android\npackage:com.qinggan.canbus.service\npackage:com.qinggan.keymanager.service\n";
-                } else if (script.contains("ABSENT")) {
-                    result = "ABSENT\n";
+                    result = """
+                            package:android
+                            package:com.qinggan.canbus.service
+                            package:com.qinggan.keymanager.service
+                            package:ru.big.town.anative
+                            package:ru.big.town.restoremode
+                            """;
                 }
             }
             return object("code", 0, "stdout", result, "stderr", "");
@@ -263,7 +339,15 @@ public final class InstallerWizardTest {
                 onView(withText("Открыть локальный ZIP")).check(matches(isEnabled()));
                 onView(withText("Далее")).perform(click());
                 onView(withText("Проверить подключение")).perform(click());
+                try {
+                    assertTrue("Head unit check must ask ADB for properties", propertiesRequested.await(15, TimeUnit.SECONDS));
+                    onView(isAssignableFrom(ProgressBar.class)).check(matches(isDisplayed()));
+                    onView(withText("Проверить подключение")).check(matches(not(isEnabled())));
+                } finally {
+                    releaseProperties.countDown();
+                }
                 awaitEnabled("Установить VoyahTune");
+                assertFalse("The installation plan must not inspect installed APK files", inspectedInstalledApk.get());
                 onView(withText("Яндекс DNS")).check(matches(withText("Яндекс DNS")));
                 onView(withText("Оставить как есть")).check(matches(isChecked()));
                 onView(withText("Выключить")).perform(click()).check(matches(isChecked()));
@@ -277,13 +361,23 @@ public final class InstallerWizardTest {
                 }
                 pressBack();
                 awaitEnabled("Проверить подключение");
+                onView(isAssignableFrom(ProgressBar.class)).check(doesNotExist());
                 onView(withContentDescription("Назад")).perform(click());
                 awaitEnabled("Далее");
             }
         } finally {
+            releaseProperties.countDown();
             application.installerAdbOverride = null;
             preferences.edit().putString("selection", oldSelection).commit();
         }
+    }
+
+    private SharedPreferences installerPreferences(InstallerApplication application) {
+        String activityName = InstallerActivity.class.getName();
+        String packagePrefix = application.getPackageName() + ".";
+        String preferenceName = activityName.startsWith(packagePrefix)
+                ? activityName.substring(packagePrefix.length()) : activityName;
+        return application.getSharedPreferences(preferenceName, Context.MODE_PRIVATE);
     }
 
     private void awaitEnabled(String label) {

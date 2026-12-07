@@ -23,7 +23,7 @@ use std::{
         atomic::{AtomicBool, Ordering},
         Arc, Mutex,
     },
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 static ACTIVE_JOB: Mutex<Option<Arc<AtomicBool>>> = Mutex::new(None);
@@ -128,6 +128,7 @@ struct AndroidHost {
     vm: JavaVM,
     callback: Global<JObject<'static>>,
     cancel: Arc<AtomicBool>,
+    log_plan_timings: bool,
 }
 
 fn bridge_error(error: impl std::fmt::Display) -> Error {
@@ -209,6 +210,16 @@ impl AndroidHost {
         });
     }
 
+    fn time_plan_step<T>(&self, step: &str, work: impl FnOnce() -> T) -> T {
+        let started = Instant::now();
+        let result = work();
+        self.send_event(json!({
+            "kind": "plan-timing",
+            "data": {"step": step, "durationMs": started.elapsed().as_millis()},
+        }));
+        result
+    }
+
     fn call(&self, request: Value, input: Option<&[u8]>, timeout: Duration) -> Result<Value> {
         if self.cancel.load(Ordering::Acquire) {
             return Err(Error::new("CANCELLED", "Операция остановлена"));
@@ -262,11 +273,17 @@ impl Transport for AndroidHost {
         timeout: Duration,
         retry_safe: bool,
     ) -> Result<Output> {
-        let result = self.call(
-            json!({"serial":serial,"args":args,"retrySafe":retry_safe}),
-            input,
-            timeout,
-        )?;
+        let run = || {
+            self.call(
+                json!({"serial":serial,"args":args,"retrySafe":retry_safe}),
+                input,
+                timeout,
+            )
+        };
+        let result = match (self.log_plan_timings, args.first()) {
+            (true, Some(command)) => self.time_plan_step(&format!("adb {command}"), run),
+            _ => run(),
+        }?;
         Ok(Output {
             code: result["code"].as_i64().unwrap_or(-1) as i32,
             stdout: result["stdout"]
@@ -311,36 +328,37 @@ fn selected_payload(payload: Payload) -> Result<Value> {
     }))
 }
 
+fn selected_payload_path(request: &Value) -> Option<&Path> {
+    request["payloadPath"]
+        .as_str()
+        .filter(|path| !path.is_empty())
+        .map(Path::new)
+}
+
+fn install_payload_path(request: &Value) -> Result<&Path> {
+    selected_payload_path(request)
+        .ok_or_else(|| Error::new("PAYLOAD_REQUIRED", "Выберите релиз или локальный ZIP"))
+}
+
 fn payload_for(root: &Path, request: &Value, serial: &str, action: Action) -> Result<Payload> {
-    if action == Action::Remove {
-        let saved = recovery_root(root, serial);
-        if let Ok(bytes) = std::fs::read(saved.join("current.json")) {
-            if let Ok(digest) = serde_json::from_slice::<String>(&bytes) {
-                if digest.len() == 64 && digest.bytes().all(|byte| byte.is_ascii_hexdigit()) {
-                    if let Ok(payload) = Payload::open(&saved.join(digest)) {
-                        return Ok(payload);
-                    }
+    if action == Action::Install {
+        return Payload::open(install_payload_path(request)?);
+    }
+    let saved = recovery_root(root, serial);
+    if let Ok(bytes) = std::fs::read(saved.join("current.json")) {
+        if let Ok(digest) = serde_json::from_slice::<String>(&bytes) {
+            if digest.len() == 64 && digest.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+                if let Ok(payload) = Payload::open(&saved.join(digest)) {
+                    return Ok(payload);
                 }
             }
         }
     }
-    let path = request["payloadPath"]
-        .as_str()
-        .filter(|path| !path.is_empty())
-        .or_else(|| {
-            if action == Action::Remove {
-                request["removerPath"].as_str()
-            } else {
-                None
-            }
-        });
-    match (path, action) {
-        (Some(path), _) => Payload::open(Path::new(path)),
-        (None, Action::Remove) => builtin_remover(root),
-        (None, Action::Install) => Err(Error::new(
-            "PAYLOAD_REQUIRED",
-            "Выберите релиз или локальный ZIP",
-        )),
+    let path =
+        selected_payload_path(request).or_else(|| request["removerPath"].as_str().map(Path::new));
+    match path {
+        Some(path) => Payload::open(path),
+        None => builtin_remover(root),
     }
 }
 
@@ -435,13 +453,15 @@ fn perform(operation: &str, root: &Path, request: &Value, host: Arc<AndroidHost>
                 .ok_or_else(|| {
                     Error::new("RELEASE_NOT_FOUND", "Релиз отсутствует в текущем каталоге")
                 })?;
-            selected_payload(cache.download_with_http(
+            let mut selected = selected_payload(cache.download_with_http(
                 host.as_ref(),
                 release,
                 request["refresh"].as_bool().unwrap_or(false),
                 &host.cancel,
                 &on_progress,
-            )?)
+            )?)?;
+            selected["catalogVersion"] = json!(release.version);
+            Ok(selected)
         }
         "import" => selected_payload(cache.import(
             Path::new(text(request, "path")?),
@@ -456,10 +476,17 @@ fn perform(operation: &str, root: &Path, request: &Value, host: Arc<AndroidHost>
         "plan" => {
             let serial = text(request, "serial")?;
             let action: Action = serde_json::from_value(request["action"].clone())?;
-            let payload = payload_for(root, request, serial, action)?;
+            let payload = host.time_plan_step("load payload", || match action {
+                // The shared planner verifies the payload before querying ADB.
+                Action::Install => Payload::load(install_payload_path(request)?),
+                Action::Remove => payload_for(root, request, serial, action),
+            })?;
             let adb = adb.with_device(serial)?;
-            let mut plan =
-                serde_json::to_value(session::plan_with_adb(&adb, &payload, action, Dns::Keep)?)?;
+            let plan = host.time_plan_step("verify payload and build plan", || match action {
+                Action::Install => session::install_plan_with_device_checks(&adb, &payload, Dns::Keep),
+                Action::Remove => session::plan_with_adb(&adb, &payload, action, Dns::Keep),
+            })?;
+            let mut plan = serde_json::to_value(plan)?;
             if action == Action::Remove {
                 plan["cunbaRestorationAvailable"] =
                     json!(installer_core::cunba_recovery::restoration_available(&adb)
@@ -610,6 +637,7 @@ pub fn invoke<'caller>(
                         vm,
                         callback,
                         cancel: job.0.clone(),
+                        log_plan_timings: operation == "plan",
                     });
                     perform(&operation, Path::new(&root), &request, host)
                 })()

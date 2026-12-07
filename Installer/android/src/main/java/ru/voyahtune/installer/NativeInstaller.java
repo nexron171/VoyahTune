@@ -1,6 +1,7 @@
 package ru.voyahtune.installer;
 
 import android.content.Context;
+import android.util.Log;
 
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -10,6 +11,8 @@ import java.io.IOException;
 import java.util.function.Consumer;
 
 final class NativeInstaller {
+    private static final String LOG_TAG = "VoyahTuneInstaller";
+
     interface AdbOverride {
         JSONObject run(JSONObject request, byte[] input, long timeout) throws Exception;
     }
@@ -88,9 +91,15 @@ final class NativeInstaller {
     @SuppressWarnings("unused")
     public void onCoreEvent(String document) {
         try {
-            events.accept(new JSONObject(document));
+            var event = new JSONObject(document);
+            if ("plan-timing".equals(event.optString("kind"))) {
+                JSONObject timing = event.getJSONObject("data");
+                Log.i(LOG_TAG, "Plan " + timing.getString("step") + " took " + timing.getLong("durationMs") + " ms");
+            } else {
+                events.accept(event);
+            }
         } catch (JSONException error) {
-            android.util.Log.w("VoyahTuneInstaller", "Invalid native event", error);
+            Log.w(LOG_TAG, "Invalid native event", error);
         }
     }
 

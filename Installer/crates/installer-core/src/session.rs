@@ -2,7 +2,7 @@
 use crate::{
     adb::Adb,
     events::Events,
-    inventory,
+    inventory::{self, InspectionScope},
     payload::Payload,
     plans::{self, Action, Dns, Plan},
     vehicle_options, Result,
@@ -32,6 +32,20 @@ pub fn plan_with_events(
 }
 
 pub fn plan_with_adb(adb: &Adb, payload: &Payload, action: Action, dns: Dns) -> Result<Plan> {
+    prepare_plan(adb, payload, action, dns, action.into())
+}
+
+pub fn install_plan_with_device_checks(adb: &Adb, payload: &Payload, dns: Dns) -> Result<Plan> {
+    prepare_plan(adb, payload, Action::Install, dns, InspectionScope::Device)
+}
+
+fn prepare_plan(
+    adb: &Adb,
+    payload: &Payload,
+    action: Action,
+    dns: Dns,
+    scope: InspectionScope,
+) -> Result<Plan> {
     if action != Action::Remove && payload.manifest.removal_only {
         return Err(crate::Error::new(
             "PAYLOAD_REQUIRED",
@@ -47,7 +61,7 @@ pub fn plan_with_adb(adb: &Adb, payload: &Payload, action: Action, dns: Dns) -> 
         }
     }
     let mut plan = plans::plan(
-        inventory::diagnose(adb, payload, action),
+        inventory::diagnose_with_scope(adb, payload, scope),
         payload,
         action,
         dns,

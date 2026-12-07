@@ -635,7 +635,7 @@ public final class InstallerActivity extends Activity {
     }
 
     private void loadPlan(String serial) {
-        call("Проверяем ГУ. Подтвердите отладку на его экране…", "plan",
+        call("Проверяем ГУ и готовим план…", "plan",
                 object("serial", serial, "action", action, "payloadPath", payloadPath()), value -> {
                     plan = (JSONObject) value;
                     changePage(Page.OPTIONS);
@@ -966,9 +966,7 @@ public final class InstallerActivity extends Activity {
             label.setMaxWidth(dp(108));
             label.setMinWidth(dp(24));
             label.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
-            var spinner = new ProgressBar(this, null, android.R.attr.progressBarStyleSmall);
-            spinner.setIndeterminateDrawable(getDrawable(R.drawable.installer_progress_ring_animated));
-            spinner.setIndeterminate(true);
+            var spinner = progressSpinner();
             spinner.setContentDescription(StepState.RUNNING.label);
             var indicator = new StepIndicator(item, label, spinner);
             applyStepState(indicator, steps.getOrDefault(id, StepState.WAITING));
@@ -1039,7 +1037,7 @@ public final class InstallerActivity extends Activity {
             case OPTIONS -> renderOptions();
             case OPERATION -> renderOperation();
         }
-        if (page != Page.OPERATION) {
+        if (page == Page.RELEASE || page == Page.OPTIONS) {
             addStatus(mainColumn);
         }
         content.post(this::arrangePanes);
@@ -1049,7 +1047,7 @@ public final class InstallerActivity extends Activity {
         add(mainColumn, sectionTitle("Релиз и операция"));
         LinearLayout sourceCard = panel();
         add(sourceCard, text(selected == null ? "Выберите релиз или откройте ZIP."
-                : "Выбран VoyahTune " + selected.optString("version"), 16,
+                : "Выбран VoyahTune " + selected.optString("catalogVersion", selected.optString("version")), 16,
                 selected == null ? SECONDARY : ACCENT, true));
         catalogShortcut = button("Выбрать из каталога", !busy && catalog != null, this::showReleases);
         add(sourceCard, catalogShortcut);
@@ -1076,10 +1074,11 @@ public final class InstallerActivity extends Activity {
             JSONObject source = catalog.optJSONObject("catalog");
             JSONArray releases = source == null ? null : source.optJSONArray("releases");
             if (releases != null) {
+                String selectedVersion = findSelectedCatalogVersion(releases);
                 for (int index = 0; index < releases.length(); index++) {
                     JSONObject release = releases.optJSONObject(index);
                     if (release != null) {
-                        add(detailsColumn, releaseCard(release));
+                        add(detailsColumn, releaseCard(release, release.optString("version").equals(selectedVersion)));
                     }
                 }
             }
@@ -1092,12 +1091,16 @@ public final class InstallerActivity extends Activity {
                         String version = item.optString("version");
                         String path = item.optString("path");
                         LinearLayout cachedCard = panel();
-                        add(cachedCard, text(version, 18, FOREGROUND, true));
-                        add(cachedCard, button("Открыть сохранённый " + version, !busy, () ->
-                                call("Проверяем сохранённый релиз…", "select-cached", object("path", path), value -> select((JSONObject) value))));
+                        boolean matchesSelection = new File(path).getName().equals(selectedArchiveHash());
+                        addReleaseHeading(cachedCard, version, 18, matchesSelection);
+                        if (!matchesSelection) {
+                            add(cachedCard, button("Открыть сохранённый " + version, !busy, () ->
+                                    call("Проверяем сохранённый релиз…", "select-cached", object("path", path),
+                                            value -> select((JSONObject) value))));
+                        }
                         add(cachedCard, button("Удалить из кэша " + version, !busy, ButtonStyle.QUIET, () ->
                                 call("Удаляем релиз из кэша…", "delete-cached", object("path", path), value -> {
-                                    if (path.equals(payloadPath())) {
+                                    if (matchesSelection) {
                                         clearSelection();
                                     }
                                     readCachedCatalog();
@@ -1113,16 +1116,62 @@ public final class InstallerActivity extends Activity {
         }
     }
 
-    private LinearLayout releaseCard(JSONObject release) {
+    private String selectedArchiveHash() {
+        // Cached payload directories are named by the SHA-256 of the original ZIP.
+        return new File(payloadPath()).getName();
+    }
+
+    private String findSelectedCatalogVersion(JSONArray releases) {
+        if (selected == null) {
+            return null;
+        }
+        String archiveHash = selectedArchiveHash();
+        String catalogVersion = selected.optString("catalogVersion");
+        String preferredVersion = selected.optString("catalogVersion", selected.optString("version"));
+        String matchingVersion = null;
+        int matchingArchives = 0;
+        for (int index = 0; index < releases.length(); index++) {
+            JSONObject release = releases.optJSONObject(index);
+            JSONObject archive = release == null ? null : release.optJSONObject("payload");
+            if (archive == null || !archiveHash.equals(archive.optString("sha256"))) {
+                continue;
+            }
+            String version = release.optString("version");
+            if (version.equals(preferredVersion)) {
+                return version;
+            }
+            matchingVersion = version;
+            matchingArchives++;
+        }
+        return catalogVersion.isEmpty() && matchingArchives == 1 ? matchingVersion : null;
+    }
+
+    private void addReleaseHeading(LinearLayout card, String version, int titleSize, boolean matchesSelection) {
+        var title = text(version, titleSize, matchesSelection ? ACCENT : FOREGROUND, true);
+        if (!matchesSelection) {
+            add(card, title);
+            return;
+        }
+
+        card.setBackground(shape(SURFACE, 20, ACCENT));
+        var heading = new LinearLayout(this);
+        heading.setGravity(Gravity.CENTER_VERTICAL);
+        heading.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        var marker = text("✓ Выбран", 14, ACCENT, true);
+        marker.setBackground(shape(PROGRESS_FILL, 12, 0));
+        marker.setPadding(dp(9), dp(3), dp(9), dp(3));
+        var markerLayout = new LinearLayout.LayoutParams(-2, -2);
+        markerLayout.setMarginStart(dp(8));
+        heading.addView(marker, markerLayout);
+        add(card, heading);
+    }
+
+    private LinearLayout releaseCard(JSONObject release, boolean matchesSelection) {
         String version = release.optString("version");
-        boolean matchesSelection = selected != null && version.equals(selected.optString("version"));
         String incompatibility = release.optString("incompatibility");
         String notes = release.optString("notesUrl");
         var card = panel();
-        if (matchesSelection) {
-            card.setBackground(shape(SURFACE, 20, ACCENT));
-        }
-        add(card, text(version, 22, matchesSelection ? ACCENT : FOREGROUND, true));
+        addReleaseHeading(card, version, 22, matchesSelection);
         var payload = release.optJSONObject("payload");
         String published = release.optString("publishedAt");
         if (published.length() >= 10) {
@@ -1147,7 +1196,7 @@ public final class InstallerActivity extends Activity {
                     }
                 }
             }
-        } else {
+        } else if (!matchesSelection) {
             add(card, button("Выбрать " + version, !busy, ButtonStyle.SECONDARY, () -> chooseOnline(version, false)));
         }
         var quickActions = new java.util.ArrayList<Button>();
@@ -1171,6 +1220,7 @@ public final class InstallerActivity extends Activity {
         var connection = panel();
         add(connection, text("Включите отладку по USB на ГУ и подключите его через OTG-переходник.", 16, SECONDARY, false));
         add(connection, button("Проверить подключение", !busy && pendingPermission == null, ButtonStyle.PRIMARY, this::diagnose));
+        addStatus(connection);
         add(mainColumn, connection);
         add(mainColumn, engineeringMenuCard());
         if (busy || pendingPermission != null) {
@@ -1494,13 +1544,38 @@ public final class InstallerActivity extends Activity {
         if (archiveProgress != null) {
             addArchiveStatus(target);
         } else {
-            liveMessage.setBackground(shape(SURFACE, 12, caution ? WARNING : 0));
             setStatus(message);
-            add(target, liveMessage);
+            int stroke = caution ? WARNING : 0;
+            if (page == Page.USB && (pendingPermission != null || (busy && !waitingForUsb))) {
+                addHeadUnitCheckStatus(target, stroke);
+            } else {
+                liveMessage.setBackground(shape(SURFACE, 12, stroke));
+                add(target, liveMessage);
+            }
         }
         if (waitingForUsb) {
             add(target, button("Повторить шаг", pendingPermission == null, ButtonStyle.PRIMARY, this::retryUsbStep));
         }
+    }
+
+    private ProgressBar progressSpinner() {
+        var spinner = new ProgressBar(this, null, android.R.attr.progressBarStyleSmall);
+        spinner.setIndeterminateDrawable(getDrawable(R.drawable.installer_progress_ring_animated));
+        spinner.setIndeterminate(true);
+        return spinner;
+    }
+
+    private void addHeadUnitCheckStatus(LinearLayout target, int stroke) {
+        var status = new LinearLayout(this);
+        status.setGravity(Gravity.CENTER_VERTICAL);
+        status.setBackground(shape(CONTROL, 12, stroke));
+        var spinner = progressSpinner();
+        spinner.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        var spinnerLayout = new LinearLayout.LayoutParams(dp(24), dp(24));
+        spinnerLayout.setMarginStart(dp(14));
+        status.addView(spinner, spinnerLayout);
+        status.addView(liveMessage, new LinearLayout.LayoutParams(0, -2, 1));
+        add(target, status);
     }
 
     private void addArchiveStatus(LinearLayout target) {

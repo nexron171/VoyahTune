@@ -1,6 +1,7 @@
 use crate::{
     adb::{quote, Adb},
     payload::{self, BuildMetadata, Payload, NATIVE, NATIVE_PATH, RESTORE},
+    plans::Action,
     Error, Result,
 };
 use serde::{Deserialize, Serialize};
@@ -33,6 +34,22 @@ pub struct Inventory {
     pub state: String,
     pub version: Option<String>,
     pub token: String,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum InspectionScope {
+    Device,
+    InstalledSignatures,
+    Removal,
+}
+
+impl From<Action> for InspectionScope {
+    fn from(action: Action) -> Self {
+        match action {
+            Action::Install => Self::InstalledSignatures,
+            Action::Remove => Self::Removal,
+        }
+    }
 }
 
 pub fn file_hash(adb: &Adb, path: &str) -> Result<Option<String>> {
@@ -119,17 +136,66 @@ pub fn signed_runtime_hashes(adb: &Adb) -> BTreeSet<(String, String)> {
 }
 
 pub fn inspect(adb: &Adb, payload: &Payload) -> Result<Inventory> {
-    inspect_for_action(adb, payload, crate::plans::Action::Install)
+    inspect_for_action(adb, payload, Action::Install)
 }
 
-pub fn inspect_for_action(
+pub fn inspect_for_action(adb: &Adb, payload: &Payload, action: Action) -> Result<Inventory> {
+    inspect_with_scope(adb, payload, action.into())
+}
+
+fn installed_packages(
     adb: &Adb,
     payload: &Payload,
-    action: crate::plans::Action,
-) -> Result<Inventory> {
-    let verify_signature = action != crate::plans::Action::Remove;
+    packages_text: &str,
+    verify_signature: bool,
+) -> Result<(BTreeMap<String, Package>, Option<Package>)> {
+    let mut packages = BTreeMap::new();
+    for id in std::iter::once(NATIVE)
+        .chain(
+            payload
+                .manifest
+                .recipe
+                .packages
+                .iter()
+                .map(|package| package.package.as_str()),
+        )
+        .chain(
+            payload
+                .manifest
+                .recipe
+                .remove_packages
+                .iter()
+                .map(String::as_str),
+        )
+    {
+        if packages_text
+            .lines()
+            .any(|line| line == format!("package:{id}"))
+        {
+            let paths = adb.package_paths(id)?;
+            if paths.len() != 1 {
+                return Err(Error::new(
+                    "APK_PATH",
+                    "Не удалось однозначно определить активный APK",
+                )
+                .detail(id));
+            }
+            packages.insert(id.into(), package(adb, &paths[0], verify_signature)?);
+        }
+    }
+    let base_native = if file_hash(adb, NATIVE_PATH)?.is_some() {
+        Some(package(adb, NATIVE_PATH, verify_signature)?)
+    } else {
+        None
+    };
+    Ok((packages, base_native))
+}
+
+fn inspect_with_scope(adb: &Adb, payload: &Payload, scope: InspectionScope) -> Result<Inventory> {
     let device = adb.require_single()?;
-    let props=adb.read("set -e\ngetprop ro.build.fingerprint\ngetprop ro.product.model\ngetprop ro.build.version.sdk\ngetprop ro.product.cpu.abilist\n")?;
+    let props = adb.read(
+        "set -e\ngetprop ro.build.fingerprint\ngetprop ro.product.model\ngetprop ro.build.version.sdk\ngetprop ro.product.cpu.abilist\n",
+    )?;
     let p: Vec<_> = props.lines().collect();
     if p.len() != 4 {
         return Err(
@@ -166,45 +232,18 @@ pub fn inspect_for_action(
             problems.push(format!("Не найден обязательный компонент {component}."));
         }
     }
-    let mut packages = BTreeMap::new();
-    for id in std::iter::once(NATIVE)
-        .chain(
-            payload
-                .manifest
-                .recipe
-                .packages
-                .iter()
-                .map(|p| p.package.as_str()),
-        )
-        .chain(
-            payload
-                .manifest
-                .recipe
-                .remove_packages
-                .iter()
-                .map(String::as_str),
-        )
-    {
-        if packages_text.lines().any(|l| l == format!("package:{id}")) {
-            let paths = adb.package_paths(id)?;
-            if paths.len() != 1 {
-                return Err(Error::new(
-                    "APK_PATH",
-                    "Не удалось однозначно определить активный APK",
-                )
-                .detail(id));
-            }
-            packages.insert(id.into(), package(adb, &paths[0], verify_signature)?);
-        }
-    }
-    let base_native = if file_hash(adb, NATIVE_PATH)?.is_some() {
-        Some(package(adb, NATIVE_PATH, verify_signature)?)
+    let (packages, base_native) = if scope == InspectionScope::Device {
+        (BTreeMap::new(), None)
     } else {
-        None
+        installed_packages(
+            adb,
+            payload,
+            &packages_text,
+            scope == InspectionScope::InstalledSignatures,
+        )?
     };
-    if action == crate::plans::Action::Install {
-        // Only APK signatures are needed for replacement; runtime remnants do not
-        // determine whether the selected release can be installed.
+    if scope != InspectionScope::Removal {
+        // Runtime remnants are only needed when planning removal.
         return Ok(Inventory {
             token: hex::encode(Sha256::digest(serde_json::to_vec(&(
                 &device.serial,
@@ -433,8 +472,16 @@ fn classify(
 }
 
 /// UI information only: unavailable metadata must not become an installation gate.
-pub fn diagnose(adb: &Adb, payload: &Payload, action: crate::plans::Action) -> Inventory {
-    match inspect_for_action(adb, payload, action) {
+pub fn diagnose(adb: &Adb, payload: &Payload, action: Action) -> Inventory {
+    diagnose_with_scope(adb, payload, action.into())
+}
+
+pub(crate) fn diagnose_with_scope(
+    adb: &Adb,
+    payload: &Payload,
+    scope: InspectionScope,
+) -> Inventory {
+    match inspect_with_scope(adb, payload, scope) {
         Ok(i) => i,
         Err(e) => {
             let _ = adb.events.emit(
