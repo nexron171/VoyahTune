@@ -1,0 +1,118 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/quickActionsSettingsRoot"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/settings_background">
+    <LinearLayout
+        android:id="@+id/quickActionsSettingsContent"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical">
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="90dp"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:paddingHorizontal="24dp"
+            android:background="@drawable/settings_intro"
+            android:layout_marginBottom="20dp">
+            <ImageButton
+                android:id="@+id/quickActionsSettingsBack"
+                android:layout_width="64dp"
+                android:layout_height="64dp"
+                android:layout_marginEnd="16dp"
+                android:background="@drawable/settings_back"
+                android:contentDescription="Назад"
+                android:padding="18dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/settings_icon_back" />
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Меню быстрых действий"
+                    android:textSize="24sp"
+                    android:textColor="@color/settings_text" />
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="7dp"
+                    android:text="Отметьте действия, которые появятся в меню с кнопки руля, и задайте их порядок."
+                    android:textSize="17sp"
+                    android:textColor="@color/settings_muted" />
+            </LinearLayout>
+            <TextView
+                android:id="@+id/quickActionsSettingsCount"
+                android:layout_width="wrap_content"
+                android:layout_height="44dp"
+                android:paddingHorizontal="18dp"
+                android:gravity="center"
+                android:background="@drawable/settings_pill"
+                android:text="0 / 40"
+                android:textSize="18sp"
+                android:textColor="@color/settings_accent" />
+        </LinearLayout>
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:orientation="horizontal">
+            <ScrollView
+                android:id="@+id/quickActionsSettingsGroupsScroll"
+                android:layout_width="380dp"
+                android:layout_height="match_parent"
+                android:layout_marginEnd="24dp"
+                android:background="@drawable/settings_visual"
+                android:overScrollMode="never"
+                android:scrollbars="none">
+                <LinearLayout
+                    android:id="@+id/quickActionsSettingsGroups"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="20dp" />
+            </ScrollView>
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:orientation="vertical">
+                <TextView
+                    android:id="@+id/quickActionsSettingsGroupTitle"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:textSize="27sp"
+                    android:textColor="@color/settings_text" />
+                <ScrollView
+                    android:id="@+id/quickActionsSettingsRowsScroll"
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_weight="1"
+                    android:layout_marginTop="10dp"
+                    android:overScrollMode="never"
+                    android:scrollbars="none">
+                    <LinearLayout
+                        android:id="@+id/quickActionsSettingsRows"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical" />
+                </ScrollView>
+            </LinearLayout>
+        </LinearLayout>
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:background="@drawable/settings_card"
+            android:padding="20dp"
+            android:text="Короткое и долгое нажатие выбранной кнопки открывают меню. В меню громкость листает пункты, следующий трек выбирает, предыдущий возвращает назад. Любая из четырёх кнопок закрывает меню."
+            android:textSize="16sp"
+            android:textColor="@color/settings_muted" />
+    </LinearLayout>
+</FrameLayout>

@@ -99,6 +99,20 @@
             android:name=".AdvanceActivityStarButton"
             android:exported="false" />
         <activity
+            android:name=".quickactions.QuickActionsSettingsActivity"
+            android:theme="@style/Theme.RestoreMode.Settings"
+            android:exported="false" />
+        <activity
+            android:name=".quickactions.QuickActionsActivity"
+            android:theme="@style/Theme.QuickActionsOverlay"
+            android:launchMode="singleTask"
+            android:taskAffinity="ru.big.town.restoremode.quickactions"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:permission="ru.big.town.anative.permission.BIND_SET_MODES_SERVICE" />
+
+        <activity
             android:name=".AdvanceActivity"
             android:theme="@style/Theme.RestoreMode.Settings"
             android:exported="false" />

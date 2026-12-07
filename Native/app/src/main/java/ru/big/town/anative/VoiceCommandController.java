@@ -7,6 +7,7 @@ import android.os.Looper;
 import android.os.ResultReceiver;
 import android.os.SystemClock;
 
+import ru.big.town.common.QuickActionsProtocol;
 import ru.big.town.common.CustomVoiceCommandProtocol;
 
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -242,7 +243,8 @@ final class VoiceCommandController {
     }
 
     private static boolean isDirectNavigation(String action) {
-        return "system_back".equals(action)
+        return QuickActionsProtocol.ACTION.equals(action)
+                || "system_back".equals(action)
                 || "open_voyahtune".equals(action)
                 || "open_carplay".equals(action)
                 || action.startsWith("app:")

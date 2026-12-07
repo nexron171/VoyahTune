@@ -13,6 +13,7 @@ import android.widget.TextView;
 import ru.big.town.common.SteeringMediaSettings;
 import ru.big.town.restoremode.R;
 import ru.big.town.restoremode.integration.config.SplitConfigSync;
+import ru.big.town.restoremode.quickactions.QuickActionsSettingsActivity;
 import ru.big.town.restoremode.settings.core.SettingsSection;
 import ru.big.town.restoremode.settings.core.SettingsSectionFragment;
 import ru.big.town.restoremode.settings.ui.dialogs.SettingsActionPicker;
@@ -55,6 +56,14 @@ public final class SteeringSettingsFragment extends SettingsSectionFragment {
                 });
         updateSteeringSelection(row);
         refreshSteerActions();
+        View quickActions = settingView(R.id.settingsQuickActions);
+        if (quickActions != null) {
+            quickActions.setOnClickListener(
+                    view ->
+                            startActivity(
+                                    new android.content.Intent(
+                                            requireContext(), QuickActionsSettingsActivity.class)));
+        }
     }
 
     private void updateSteeringSelection(View row) {

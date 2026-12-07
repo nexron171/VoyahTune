@@ -16,11 +16,13 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import ru.voyahtune.agent.HookRegistry;
 import ru.voyahtune.agent.policy.MediaKeyDelivery;
+import ru.voyahtune.agent.policy.QuickActionsKeys;
 import ru.voyahtune.agent.policy.SteeringMedia;
 import ru.voyahtune.agent.policy.SteeringPress;
 import ru.voyahtune.agent.runtime.MethodAccess;
 import ru.voyahtune.agent.runtime.ModuleRuntime;
 import ru.voyahtune.agent.runtime.ModuleScope;
+import ru.big.town.common.QuickActionsProtocol;
 
 public final class SteeringModule implements ModuleRuntime.Module {
     private static final String TAG = "vt_steeringwheelkeys";
@@ -33,6 +35,7 @@ public final class SteeringModule implements ModuleRuntime.Module {
     private final ThreadLocal<Boolean> synthetic = ThreadLocal.withInitial(() -> false);
     private Method onKeyEvent;
     private volatile Object reader;
+    private QuickActionsKeys quickActions;
 
     public SteeringModule(MethodAccess methods, HookRegistry hooks, Context context) {
         this.methods = methods;
@@ -72,6 +75,30 @@ public final class SteeringModule implements ModuleRuntime.Module {
                 return dispatchMedia(keyCode);
             }
         });
+        quickActions = new QuickActionsKeys(scope::schedule, this::sendQuickActionStep);
+        scope.own(quickActions);
+        BroadcastReceiver quickActionsMode = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context receiverContext, Intent intent) {
+                if (intent == null
+                        || !QuickActionsProtocol.MODE_BROADCAST.equals(intent.getAction())) {
+                    return;
+                }
+                scope.guard(() -> {
+                    boolean open = intent.getBooleanExtra(QuickActionsProtocol.OPEN, false);
+                    Log.i(TAG, "Quick actions mode open=" + open);
+                    if (open) {
+                        quickActions.open();
+                    } else {
+                        quickActions.close();
+                    }
+                }).run();
+            }
+        };
+        // The keymanager process is not guaranteed to hold WRITE_SECURE_SETTINGS: accept the mode
+        // broadcast without a permission and rely on the ten-second idle watchdog in the policy.
+        context.registerReceiver(quickActionsMode, new IntentFilter(QuickActionsProtocol.MODE_BROADCAST));
+        scope.own(() -> context.unregisterReceiver(quickActionsMode));
         scope.own(() -> {
             media.clear();
             reader = null;
@@ -84,6 +111,9 @@ public final class SteeringModule implements ModuleRuntime.Module {
             reader = invocation.receiver();
             KeyEvent event = (KeyEvent) invocation.arguments()[0];
             int code = event.getKeyCode();
+            if (quickActions.consume(code, event.getAction(), event.getRepeatCount())) {
+                return true;
+            }
             if (code == 3 || code == 4 || code == 6) {
                 return media.consume(code, event.getAction(), event.getRepeatCount()) ? true : invocation.proceed();
             }
@@ -155,6 +185,18 @@ public final class SteeringModule implements ModuleRuntime.Module {
             context.sendBroadcast(intent);
         } catch (RuntimeException failure) {
             Log.e(TAG, "Steering action delivery failed", failure);
+        }
+    }
+
+    private void sendQuickActionStep(String step) {
+        try {
+            Intent intent = new Intent(QuickActionsProtocol.NAVIGATION_BROADCAST);
+            intent.setClassName(QuickActionsProtocol.NATIVE_PACKAGE, QuickActionsProtocol.NAVIGATION_RECEIVER);
+            intent.putExtra(QuickActionsProtocol.STEP, step);
+            intent.addFlags(0x20);
+            context.sendBroadcast(intent);
+        } catch (RuntimeException failure) {
+            Log.e(TAG, "Quick action navigation failed", failure);
         }
     }
 

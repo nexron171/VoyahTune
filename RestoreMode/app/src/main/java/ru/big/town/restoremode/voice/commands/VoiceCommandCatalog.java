@@ -1,6 +1,7 @@
 package ru.big.town.restoremode.voice.commands;
 
 import ru.big.town.common.CustomVoiceCommandProtocol;
+import ru.big.town.common.QuickActionsProtocol;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -427,6 +428,14 @@ public final class VoiceCommandCatalog {
                 "открой приложение воя тюн",
                 "открой настройки автомобиля");
         add(all, "system_back", "Назад", "назад", "вернись назад", "вернуться назад");
+        add(
+                all,
+                QuickActionsProtocol.ACTION,
+                "Меню быстрых действий",
+                "открой быстрые действия",
+                "открыть быстрые действия",
+                "меню быстрых действий",
+                "быстрые действия");
         all.add(
                 new Command(
                         "close_all",

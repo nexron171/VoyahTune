@@ -16,6 +16,7 @@ import android.hardware.display.DisplayManager;
 import android.hardware.display.VirtualDisplay;
 import android.net.wifi.WifiManager;
 import android.os.Build;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.IBinder;
@@ -36,6 +37,7 @@ import androidx.core.content.ContextCompat;
 
 import ru.big.town.common.CarPlayTarget;
 import ru.big.town.common.CarPlayWidgetProtocol;
+import ru.big.town.common.QuickActionsProtocol;
 
 import java.lang.reflect.Method;
 import java.util.HashMap;
@@ -117,6 +119,8 @@ public class SetModesService extends Service {
 
     /** Живой экземпляр для конфигурационных broadcast-ов; null, когда сервис не запущен. */
     private static volatile SetModesService activeInstance;
+    private Messenger quickActionsClient;
+    private boolean quickActionsOpen;
 
     private SuspensionWidgetController suspensionWidget;
     private HeadlightWidgetController headlightWidget;
@@ -136,6 +140,12 @@ public class SetModesService extends Service {
         @Override
         public void handleMessage(Message msg) {
             switch (msg.what) {
+                case ru.big.town.common.QuickActionsProtocol.MODE:
+                    handleQuickActionsMode(msg);
+                    break;
+                case ru.big.town.common.QuickActionsProtocol.EXECUTE:
+                    handleQuickActionsExecute(msg);
+                    break;
                 case ru.big.town.common.QuickControlProtocol.EXECUTE:
                     android.os.Messenger client = msg.replyTo;
                     String action = msg.getData().getString("action", "");
@@ -2188,6 +2198,7 @@ public class SetModesService extends Service {
         } catch (RuntimeException e) {
             Log.w(TAG, "start scenario engine: " + e.getMessage());
         }
+        if (activeInstance == null) activeInstance = this;
         try {
             ContextCompat.registerReceiver(
                     this,
@@ -2643,6 +2654,70 @@ public class SetModesService extends Service {
         // Intent("ru.big.town.anative.APPLY_DRIVE_MODES"));
         // }
         return START_STICKY;
+    }
+
+    private void handleQuickActionsMode(Message msg) {
+        Bundle data = msg.getData();
+        boolean open = data != null && data.getBoolean(QuickActionsProtocol.OPEN);
+        quickActionsOpen = open;
+        quickActionsClient = open ? msg.replyTo : null;
+        Log.i(TAG, "Quick actions mode=" + open);
+        sendQuickActionsMode(open);
+    }
+
+    private void handleQuickActionsExecute(Message msg) {
+        Bundle data = msg.getData();
+        String action = data == null ? null : data.getString(QuickActionsProtocol.EXECUTE_ACTION);
+        if (action == null || action.isEmpty()) {
+            return;
+        }
+        new ScenarioActionExecutor(this)
+                .execute(
+                        action,
+                        (accepted, error) -> {
+                            Log.i(
+                                    TAG,
+                                    "Quick action "
+                                            + action
+                                            + " accepted="
+                                            + accepted
+                                            + (error == null ? "" : " error=" + error));
+                            if (error != null && !error.isEmpty()) {
+                                android.widget.Toast.makeText(
+                                                getApplicationContext(),
+                                                error,
+                                                android.widget.Toast.LENGTH_LONG)
+                                        .show();
+                            }
+                        });
+    }
+
+    private void sendQuickActionsMode(boolean open) {
+        Intent intent = new Intent(QuickActionsProtocol.MODE_BROADCAST);
+        intent.putExtra(QuickActionsProtocol.OPEN, open);
+        // The keymanager process may not hold WRITE_SECURE_SETTINGS; the hook expires the mode by
+        // itself after eight seconds without navigation, so a spoofed broadcast cannot persist.
+        sendBroadcast(intent);
+    }
+
+    static void forwardQuickActionsNavigation(String step) {
+        SetModesService service = activeInstance;
+        if (service == null || !service.quickActionsOpen || service.quickActionsClient == null) {
+            return;
+        }
+        if (!QuickActionsProtocol.isStep(step)) {
+            return;
+        }
+        Message message = Message.obtain(null, QuickActionsProtocol.NAVIGATE);
+        message.getData().putString(QuickActionsProtocol.STEP, step);
+        try {
+            service.quickActionsClient.send(message);
+        } catch (RemoteException failure) {
+            Log.w(TAG, "Quick actions client is gone", failure);
+            service.quickActionsOpen = false;
+            service.quickActionsClient = null;
+            service.sendQuickActionsMode(false);
+        }
     }
 
     private void createNotificationChannel() {

@@ -1,6 +1,7 @@
 package ru.big.town.restoremode.vehicle.steering;
 
 import ru.big.town.common.ClusterAppAction;
+import ru.big.town.common.QuickActionsProtocol;
 import ru.big.town.common.WiperMaintenanceProtocol;
 
 import java.util.Arrays;
@@ -24,6 +25,9 @@ public final class SteeringActions {
             Collections.unmodifiableList(
                     Arrays.asList(
                             new Action("open_voyahtune", "Открыть VoyahTune"),
+                            new Action(
+                                    QuickActionsProtocol.ACTION,
+                                    "Меню быстрых действий"),
                             new Action("open_carplay", "Открыть CarPlay"),
                             new Action("system_back", "Системное действие: Назад"),
                             new Action("wheel_heat:on", "Обогрев руля: включить"),

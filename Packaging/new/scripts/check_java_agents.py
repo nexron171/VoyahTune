@@ -41,7 +41,8 @@ def check_candidate(stage, configured_gson=None):
     runtime_classes.mkdir()
     test_classes.mkdir()
     sources = sorted((ROOT / "java/src/main/java").rglob("*.java"))
-    for name in ("NavigationAudioSettings", "NavigationAudioRouting", "SmartSaveSettings"):
+    for name in ("NavigationAudioSettings", "NavigationAudioRouting", "SmartSaveSettings",
+                 "QuickActionsProtocol"):
         sources.append(ROOT.parents[1] / f"SharedAndroid/src/main/java/ru/big/town/common/{name}.java")
     subprocess.run([
         str(java / "bin/javac"), "--release", "11", "-classpath", str(android),
@@ -55,7 +56,7 @@ def check_candidate(stage, configured_gson=None):
     ], check=True)
     for test in ("ru.voyahtune.agent.HookRegistryTest", "ru.voyahtune.agent.ModuleRuntimeTest", "ru.voyahtune.contracts.FailureDescriptionTest",
             "ru.voyahtune.agent.runtime.DexMethodTableTest",
-                 "ru.voyahtune.agent.SteeringTest", "ru.voyahtune.agent.OemAccessTest",
+                 "ru.voyahtune.agent.SteeringTest", "ru.voyahtune.agent.QuickActionsTest", "ru.voyahtune.agent.OemAccessTest",
                  "ru.voyahtune.agent.ModuleListenerTest",
                  "ru.voyahtune.agent.ModuleTimerTest",
                  "ru.voyahtune.agent.DriveSelectionTest",

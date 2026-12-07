@@ -12,6 +12,7 @@ import android.os.Process;
 import android.util.Log;
 
 import ru.big.town.common.CarPlayTarget;
+import ru.big.town.common.QuickActionsProtocol;
 
 import java.util.List;
 
@@ -39,6 +40,12 @@ public class SetModesReceiverDynamic extends BroadcastReceiver {
         boolean explicitComponent = intent.getComponent() != null;
 
         Log.i(TAG, "onReceive DYN enter by intent" + receivedIntent);
+
+        if (QuickActionsProtocol.NAVIGATION_BROADCAST.equals(receivedIntent) && explicitComponent) {
+            SetModesService.forwardQuickActionsNavigation(
+                    intent.getStringExtra(QuickActionsProtocol.STEP));
+            return;
+        }
 
         // Это системный implicit-broadcast. Явный вызов экспортированного компонента не должен
         // превращать Native в публичную кнопку изменения режима автомобиля.
@@ -631,7 +638,9 @@ public class SetModesReceiverDynamic extends BroadcastReceiver {
                     results.removeIf(
                             result ->
                                     "voice_assistant".equals(result.action)
-                                            || "carplay_siri".equals(result.action));
+                                            || "carplay_siri".equals(result.action)
+                                            // The menu itself is the feedback; a toast would name it.
+                                            || QuickActionsProtocol.ACTION.equals(result.action));
                     if (results.isEmpty()) return;
                     OemToastNotifier.show(
                             ctx,
@@ -798,6 +807,8 @@ public class SetModesReceiverDynamic extends BroadcastReceiver {
                     Log.i(TAG, "STEER_ACTION → вызов номера " + number);
                 } else if ("open_carplay".equals(action)) {
                     openCarPlay(ctx);
+                } else if (QuickActionsProtocol.ACTION.equals(action)) {
+                    openQuickActions(ctx);
                 } else if ("open_voyahtune".equals(action)) {
                     openVoyahTune(ctx);
                 } else {
@@ -810,6 +821,27 @@ public class SetModesReceiverDynamic extends BroadcastReceiver {
                 return;
             }
             completion.accept(ActionResult.sent(action));
+        }
+    }
+
+    private static void openQuickActions(Context context) {
+        try {
+            Intent intent =
+                    new Intent()
+                            .setClassName(
+                                    QuickActionsProtocol.ACTIVITY_PACKAGE,
+                                    QuickActionsProtocol.ACTIVITY)
+                            .addFlags(
+                                    Intent.FLAG_ACTIVITY_NEW_TASK
+                                            | Intent.FLAG_ACTIVITY_CLEAR_TOP
+                                            | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            android.app.ActivityOptions options = android.app.ActivityOptions.makeBasic();
+            options.setLaunchDisplayId(0);
+            android.os.Bundle launchOptions = options.toBundle();
+            launchOptions.putInt("android.activity.windowingMode", 1);
+            context.startActivity(intent, launchOptions);
+        } catch (RuntimeException failure) {
+            Log.w(TAG, "Cannot open quick actions", failure);
         }
     }
 
