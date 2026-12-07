@@ -88,6 +88,14 @@
                 android:drawableStart="@drawable/settings_icon_phone"
                 android:drawablePadding="12dp" />
         </ru.big.town.restoremode.settings.ui.controls.SettingsChoiceGroup>
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/settingsQuickActions"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="18dp"
+            android:text="Меню быстрых действий…"
+            android:textSize="18sp"
+            android:tag="settings.quick-actions" />
     </LinearLayout>
     <LinearLayout
         android:layout_width="0dp"

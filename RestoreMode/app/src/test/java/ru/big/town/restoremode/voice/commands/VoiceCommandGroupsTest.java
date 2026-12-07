@@ -6,6 +6,8 @@ import static ru.big.town.restoremode.voice.commands.VoiceCommandGroups.Group.*;
 
 import org.junit.Test;
 
+import ru.big.town.common.QuickActionsProtocol;
+
 import java.util.EnumSet;
 import java.util.Set;
 
@@ -30,6 +32,7 @@ public class VoiceCommandGroupsTest {
                                 || command.action.equals("system_back")
                                 || command.action.equals("close_all")
                                 || command.action.equals("reboot")
+                                || command.action.equals(QuickActionsProtocol.ACTION)
                                 || command.action.startsWith("hotspot:"));
             }
         }

@@ -57,6 +57,8 @@ final class ActionNoticeText {
                 return "Открытие CarPlay";
             case "system_back":
                 return "Назад";
+            case "quick_actions":
+                return "Меню быстрых действий";
             default:
                 return action;
         }
