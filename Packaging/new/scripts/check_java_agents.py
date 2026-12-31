@@ -60,6 +60,7 @@ def check_candidate(stage, configured_gson=None):
                  "ru.voyahtune.agent.ModuleListenerTest",
                  "ru.voyahtune.agent.ModuleTimerTest",
                  "ru.voyahtune.agent.DriveSelectionTest",
+                 "ru.voyahtune.contracts.GpsTimeModuleTest",
                  "ru.voyahtune.contracts.ApolloModuleTest", "ru.voyahtune.contracts.MultidisplayModuleTest",
                  "ru.voyahtune.contracts.ScreenDownSupportModuleTest",
                  "ru.voyahtune.contracts.PassengerHeadphonesModuleTest",

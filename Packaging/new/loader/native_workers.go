@@ -34,6 +34,7 @@ func (workers *agentWorkers) refreshDynamic() {
 		manager.readSetting(workers.context, "voyahtune_fullscreen_apps"),
 	)
 	audio := navigationAudioAgents(manager.readSetting(workers.context, "voyahtune_navigation_audio_apps"))
+	gpsSetting := manager.readSetting(workers.context, "voyahtune_disable_gps_time")
 	processes, err := workers.processes.snapshot()
 	if err != nil {
 		return
@@ -45,7 +46,12 @@ func (workers *agentWorkers) refreshDynamic() {
 	}
 	manager.mutex.Lock()
 	for id, agent := range manager.agents {
-		if agent.Dynamic {
+		if agent.Condition == "disable-gps-time" {
+			// An unavailable settings provider must not briefly re-enable GPS.
+			if gpsSetting != "" {
+				manager.wanted[id] = gpsSetting == "1"
+			}
+		} else if agent.Dynamic {
 			manager.wanted[id] = wanted[id]
 		}
 	}
@@ -74,7 +80,7 @@ func (workers *agentWorkers) start(agents []nativeAgentConfig) {
 	manager.mutex.Lock()
 	for _, agent := range agents {
 		manager.agents[agent.ID] = agent
-		manager.wanted[agent.ID] = true
+		manager.wanted[agent.ID] = agent.Condition != "disable-gps-time"
 	}
 	manager.mutex.Unlock()
 	for _, agent := range agents {

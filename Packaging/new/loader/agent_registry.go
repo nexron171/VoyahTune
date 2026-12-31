@@ -3,6 +3,15 @@ package main
 func compiledAgents() []nativeAgentConfig {
 	return []nativeAgentConfig{
 		{
+			ID:             "gps-time",
+			Target:         "com.qinggan.systempolicy",
+			Condition:      "disable-gps-time",
+			MaxAttempts:    3,
+			TimeoutSeconds: 35,
+			CrashLimit:     3,
+			Modules:        []string{"gps-time"},
+		},
+		{
 			ID:             "brightness",
 			Target:         "com.qinggan.app.hiboard",
 			MaxAttempts:    3,
