@@ -59,6 +59,12 @@ public final class GpsTimeModuleTest {
         backend.invoke(result, processor, 33L, gps);
         if (processor.requests != 1 || processor.accepted != 33L)
             throw new AssertionError("OEM behavior was not restored");
+        backend.accept = target -> !target.equals(request);
+        runtime.apply("code", 3, List.of("gps-time"), Map.of());
+        if (runtime.snapshot().phase != ModuleRuntime.Phase.FAILED)
+            throw new AssertionError("Partial filter reported as active");
+        backend.invoke(result, processor, 44L, gps);
+        if (processor.accepted != 44L) throw new AssertionError("Partial install retained filter");
         runtime.close();
     }
 }
