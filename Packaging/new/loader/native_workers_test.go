@@ -171,3 +171,38 @@ func TestAgentWorkersHonorCancelledStartup(t *testing.T) {
 	default:
 	}
 }
+
+func TestGpsTimeFilterFollowsExplicitOptIn(t *testing.T) {
+	workers, _, _ := workerFixture(t)
+	manager := workers.manager
+	var value string
+	manager.readSetting = func(_ context.Context, key string) string {
+		if key == "voyahtune_disable_gps_time" {
+			return value
+		}
+		return ""
+	}
+	const target = "com.qinggan.systempolicy"
+	workers.targets[target] = true
+	for _, agent := range compiledAgents() {
+		if agent.Target == target {
+			workers.start([]nativeAgentConfig{agent})
+		}
+	}
+	check := func(want int) {
+		t.Helper()
+		plan, _, err := manager.selection(workers.context, manager.definitions(target), processIdentity{})
+		if err != nil || len(plan.Modules) != want || (want == 1 && plan.Modules[0] != "gps-time") {
+			t.Fatalf("setting %q: modules %v, error %v", value, plan.Modules, err)
+		}
+	}
+	check(0)
+	for _, step := range []struct {
+		setting string
+		modules int
+	}{{"", 0}, {"1", 1}, {"", 1}, {"0", 0}, {"1", 1}, {"null", 0}, {"unexpected", 0}} {
+		value = step.setting
+		workers.refreshDynamic()
+		check(step.modules)
+	}
+}

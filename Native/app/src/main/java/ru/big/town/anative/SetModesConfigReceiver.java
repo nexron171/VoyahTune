@@ -10,6 +10,7 @@ import android.util.Log;
 
 import ru.big.town.common.ClusterNavigationSettings;
 import ru.big.town.common.DockIconStyle;
+import ru.big.town.common.GpsTimeSettings;
 import ru.big.town.common.NavigationAudioSettings;
 import ru.big.town.common.SteeringMediaSettings;
 
@@ -182,6 +183,12 @@ public class SetModesConfigReceiver extends BroadcastReceiver {
         } else if ("ru.big.town.anative.THEME_CONFIG".equals(action)) {
             if (intent.hasExtra("themeOverride")) {
                 SystemThemeSettings.apply(context, intent.getIntExtra("themeOverride", 0));
+            }
+        } else if (GpsTimeSettings.ACTION_CONFIG.equals(action)) {
+            boolean disabled = intent.getBooleanExtra(GpsTimeSettings.DISABLED, false);
+            if (!Settings.Global.putInt(
+                    context.getContentResolver(), GpsTimeSettings.GLOBAL_DISABLED, disabled ? 1 : 0)) {
+                Log.e(TAG, "GPS time setting was not saved");
             }
         } else if (ClusterNavigationSettings.ACTION_CONFIG.equals(action)) {
             boolean enabled =

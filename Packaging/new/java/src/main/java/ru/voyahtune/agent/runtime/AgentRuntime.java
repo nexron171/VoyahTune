@@ -32,6 +32,7 @@ import ru.voyahtune.agent.modules.ClientInputMethodModule;
 import ru.voyahtune.agent.modules.ClientModule;
 import ru.voyahtune.agent.modules.ClusterModule;
 import ru.voyahtune.agent.modules.DriveResetModule;
+import ru.voyahtune.agent.modules.GpsTimeModule;
 import ru.voyahtune.agent.modules.KeyboardModule;
 import ru.voyahtune.agent.modules.LauncherModule;
 import ru.voyahtune.agent.modules.MultidisplayModule;
@@ -236,6 +237,9 @@ public final class AgentRuntime {
                                                                             + " after accepted OEM"
                                                                             + " send",
                                                                         failure));
+                                            }
+                                            if (id.equals("gps-time")) {
+                                                return new GpsTimeModule(methods, hooks);
                                             }
                                             if (id.equals("drive-reset")) {
                                                 return new DriveResetModule(

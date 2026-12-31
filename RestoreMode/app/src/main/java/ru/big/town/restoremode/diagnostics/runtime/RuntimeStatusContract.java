@@ -56,6 +56,7 @@ public final class RuntimeStatusContract {
         labels.put("windows", "Окна и VirtualDisplay");
         labels.put("acc", "Восстановление ACC");
         labels.put("drive-reset", "Режим движения");
+        labels.put("gps-time", "Блокировка времени GPS");
         labels.put("vehicle-air", "Климат и воздух");
         labels.put("apollo", "Apollo ADAS");
         labels.put("steering", "Кнопки руля");

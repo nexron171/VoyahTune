@@ -23,6 +23,7 @@ import android.widget.RadioGroup;
 import android.widget.Switch;
 import android.widget.TextView;
 
+import ru.big.town.common.GpsTimeSettings;
 import ru.big.town.restoremode.BuildConfig;
 import ru.big.town.restoremode.LoggingActivity;
 import ru.big.town.restoremode.R;
@@ -387,6 +388,18 @@ public final class OtherSettingsFragment extends SettingsSectionFragment {
                         }
                     });
         }
+    }
+
+    private void bindGpsTime() {
+        Switch toggle = settingView(R.id.switchDisableGpsTime);
+        if (toggle == null) return;
+        toggle.setOnCheckedChangeListener(null);
+        toggle.setChecked(preferences.getBoolean(GpsTimeSettings.DISABLED, false));
+        toggle.setOnCheckedChangeListener(
+                (button, checked) -> {
+                    preferences.edit().putBoolean(GpsTimeSettings.DISABLED, checked).apply();
+                    SplitConfigSync.pushGpsTime(requireContext(), preferences);
+                });
     }
 
     private void bindLocationPermission() {
@@ -800,6 +813,7 @@ public final class OtherSettingsFragment extends SettingsSectionFragment {
         bindTheme();
         bindContrastMode();
         bindLocationPermission();
+        bindGpsTime();
         bindFloatingBackPosition();
         if (settingView(R.id.textEngPassword) != null) {
             showEngineeringPassword();
