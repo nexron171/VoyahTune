@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="horizontal"
+    android:gravity="center_vertical"
+    android:padding="25dp"
+    android:background="@drawable/settings_card">
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:orientation="vertical">
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:labelFor="@+id/switchDisableGpsTime"
+            android:text="Отключить синхронизацию часов по GPS"
+            android:textSize="22sp"
+            android:textColor="#f3f5fa"
+            android:includeFontPadding="false" />
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="7dp"
+            android:text="Оставить сетевое время (SNTP). Без интернета часы могут отставать или спешить. Настройка не отключает GPS для навигации."
+            android:textSize="17sp"
+            android:textColor="#9aaac0"
+            android:includeFontPadding="false"
+            android:lineSpacingMultiplier="1.45" />
+    </LinearLayout>
+    <ru.big.town.restoremode.settings.ui.controls.SettingsToggle
+        android:id="@id/switchDisableGpsTime"
+        android:layout_width="58dp"
+        android:layout_height="32dp"
+        android:thumb="@drawable/switch_thumb"
+        android:track="@drawable/switch_track" />
+</LinearLayout>

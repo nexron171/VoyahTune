@@ -109,6 +109,7 @@ public final class SettingsSectionLayouts {
     private static final Item[] OTHER = {
         layout(R.layout.settings_other_intro),
         layout(R.layout.settings_other_version_updates),
+        layout(R.layout.settings_other_gps_time),
         layout(R.layout.settings_other_location_heading),
         layout(R.layout.settings_other_location_permission),
         layout(R.layout.settings_other_metrics_heading),

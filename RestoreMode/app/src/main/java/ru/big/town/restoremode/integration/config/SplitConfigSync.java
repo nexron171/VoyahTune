@@ -6,6 +6,7 @@ import android.content.SharedPreferences;
 
 import ru.big.town.common.ClusterNavigationSettings;
 import ru.big.town.common.DockIconStyle;
+import ru.big.town.common.GpsTimeSettings;
 import ru.big.town.common.NavigationAudioSettings;
 import ru.big.town.common.ScenarioProtocol;
 import ru.big.town.common.ScreenBrightnessSettings;
@@ -36,10 +37,17 @@ public final class SplitConfigSync {
         pushDock(context, prefs);
         pushSteering(context, prefs);
         pushKeyboard(context, prefs);
+        pushGpsTime(context, prefs);
         pushTheme(context, prefs);
         pushScenarios(context, prefs);
         pushScreenBrightness(context, prefs);
         pushClusterNavigation(context, prefs);
+    }
+
+    public static void pushGpsTime(Context context, SharedPreferences preferences) {
+        Intent intent = configIntent(GpsTimeSettings.ACTION_CONFIG);
+        intent.putExtra(GpsTimeSettings.DISABLED, preferences.getBoolean(GpsTimeSettings.DISABLED, false));
+        context.sendBroadcast(intent);
     }
 
     public static void pushClusterNavigation(Context context, SharedPreferences preferences) {
